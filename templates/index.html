@@ -2923,6 +2923,7 @@
       <button class="small" id="cdCallBtn" title="Call this client (counts toward today's calls)">📞 Call</button>
       <button class="ghost small" id="cdEditBtn">Edit</button>
       <button class="ghost small" id="cdTextBtn">📱 Follow-up Text</button>
+      <button class="ghost small" id="cdFollowupDayBtn" title="A one-off reminder on a specific day -- doesn't touch this client's recurring schedule">📅 Schedule Follow-up</button>
       <button class="ghost small" id="cdLowImportanceBtn" title="Move to the Low Importance Leads list with a 6-month follow-up">⬇ Low Importance Lead</button>
       <button class="danger small" id="cdDeleteBtn" style="display:inline-block; background:var(--danger-fg)">Delete Client</button>
     </div>
@@ -5448,6 +5449,17 @@ document.getElementById('cdTextBtn').addEventListener('click', () => {
     document.getElementById('cdAddress').textContent,
     currentClientId
   );
+});
+
+// Schedule a one-off follow-up from the client card: the same Add Event form
+// the Calendar and the Dialer use, pre-linked to this client. It never touches
+// their recurring schedule. All modals share one z-index, so close the card
+// first or it would stay on top of the form.
+document.getElementById('cdFollowupDayBtn').addEventListener('click', () => {
+  if (currentClientId == null) return;
+  const id = currentClientId;
+  document.querySelectorAll('.modal-overlay.show').forEach(el => el.classList.remove('show'));
+  openEventForm(todayIsoDate(), null, id);
 });
 
 document.getElementById('dialerTextBtn').addEventListener('click', () => {
