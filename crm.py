@@ -2637,6 +2637,19 @@ def init_db():
         for table in ("clients", "transactions", "commission_entries"):
             conn.execute(f"UPDATE {table} SET geo_address = NULL WHERE geo_status = 'failed'")
         conn.execute("INSERT INTO app_settings (key, value) VALUES ('geo_failed_retry_v2', '1')")
+    # One-time (build order #230): a Keys address that was pinned outside the
+    # Keys (a geocoder matched a same-named street on the mainland) is looked up again.
+    if not conn.execute("SELECT 1 FROM app_settings WHERE key = 'geo_keys_recheck_v1'").fetchone():
+        try:
+            import map_geo as _mg
+            for table, col in (("clients", "address"), ("transactions", "title"), ("commission_entries", "title")):
+                for r in conn.execute(f"SELECT id, {col} AS a, lat, lng FROM {table} "
+                                      "WHERE geo_status = 'ok' AND lat IS NOT NULL").fetchall():
+                    if _mg.names_keys_town(_mg.anchor_to_market(r["a"] or "")) and not _mg.in_keys(r["lat"], r["lng"]):
+                        conn.execute(f"UPDATE {table} SET geo_address = NULL WHERE id = ?", (r["id"],))
+        except Exception:
+            pass
+        conn.execute("INSERT INTO app_settings (key, value) VALUES ('geo_keys_recheck_v1', '1')")
     conn.commit()
     _seed_document_types(conn)
     conn.close()

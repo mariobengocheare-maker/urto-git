@@ -124,6 +124,43 @@ def names_other_state(address: str) -> bool:
     return not any(ch.isdigit() for tok in tail[:-1] for ch in tok)
 
 
+# Florida Keys towns. A Keys address must land in the Keys (build order #230):
+# "180 Ana Ct, Marathon" once got pinned in the Everglades because a geocoder
+# matched a different "Ana Ct" on the mainland.
+KEYS_TOWNS = (
+    "marathon", "key largo", "tavernier", "islamorada", "plantation key", "upper matecumbe",
+    "lower matecumbe", "long key", "duck key", "grassy key", "layton", "conch key", "fiesta key",
+    "big pine key", "little torch key", "ramrod key", "summerland key", "cudjoe key", "sugarloaf key",
+    "big coppitt key", "key haven", "stock island", "key west", "boca chica", "ocean reef",
+    "key colony beach", "marathon shores", "windley key", "craig key", "no name key",
+)
+KEYS_BOUNDS = (24.40, 25.40, -82.10, -80.20)
+
+
+def names_keys_town(address: str) -> bool:
+    """True when the city part of the address (after the first comma) is a Keys town."""
+    parts = [p.strip().lower() for p in (address or "").split(",")[1:]]
+    for part in parts:
+        part = re.sub(r"\b(fl|florida)\b|\d{5}(-\d{4})?", "", part).strip()
+        if part in KEYS_TOWNS:
+            return True
+    tail = re.sub(r"\b(fl|florida)\b|\d{5}(-\d{4})?|,", " ", (address or "").lower())
+    tail = re.sub(r"\s+", " ", tail).strip()
+    return any(tail.endswith(" " + t) for t in KEYS_TOWNS)
+
+
+def in_keys(lat: float, lng: float) -> bool:
+    lat_min, lat_max, lng_min, lng_max = KEYS_BOUNDS
+    return lat_min <= lat <= lat_max and lng_min <= lng <= lng_max
+
+
+def plausible_for_address(address: str, lat: float, lng: float) -> bool:
+    """A hit is rejected when the address names a Keys town but the point is not in the Keys."""
+    if names_keys_town(address):
+        return in_keys(lat, lng)
+    return True
+
+
 def in_market(lat: float, lng: float) -> bool:
     lat_min, lat_max, lng_min, lng_max = MARKET_BOUNDS
     return lat_min <= lat <= lat_max and lng_min <= lng <= lng_max
@@ -241,7 +278,7 @@ def _geocode_text(text: str):
             errors.append(f"{name}: {e}")
             continue
         answered = True
-        if hit and in_market(hit[0], hit[1]):
+        if hit and in_market(hit[0], hit[1]) and plausible_for_address(text, hit[0], hit[1]):
             city, zip_code = (hit[2], hit[3]) if len(hit) >= 4 else ("", "")
             zip_code = str(zip_code or "")[:5]
             return hit[0], hit[1], str(city or "").strip().title(), zip_code if zip_code.isdigit() else ""
