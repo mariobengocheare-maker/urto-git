@@ -2650,6 +2650,19 @@ def init_db():
         except Exception:
             pass
         conn.execute("INSERT INTO app_settings (key, value) VALUES ('geo_keys_recheck_v1', '1')")
+    # One-time (build order #232): a pin that is nowhere near where its street
+    # numbers put it (a street-only geocoder match) is looked up again.
+    if not conn.execute("SELECT 1 FROM app_settings WHERE key = 'geo_grid_recheck_v1'").fetchone():
+        try:
+            import map_geo as _mg
+            for table, col in (("clients", "address"), ("transactions", "title"), ("commission_entries", "title")):
+                for r in conn.execute(f"SELECT id, {col} AS a, lat, lng FROM {table} "
+                                      "WHERE geo_status = 'ok' AND lat IS NOT NULL").fetchall():
+                    if not _mg.grid_plausible(_mg.anchor_to_market(r["a"] or ""), r["lat"], r["lng"]):
+                        conn.execute(f"UPDATE {table} SET geo_address = NULL WHERE id = ?", (r["id"],))
+        except Exception:
+            pass
+        conn.execute("INSERT INTO app_settings (key, value) VALUES ('geo_grid_recheck_v1', '1')")
     conn.commit()
     _seed_document_types(conn)
     conn.close()

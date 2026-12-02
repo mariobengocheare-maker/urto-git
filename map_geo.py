@@ -158,7 +158,60 @@ def plausible_for_address(address: str, lat: float, lng: float) -> bool:
     """A hit is rejected when the address names a Keys town but the point is not in the Keys."""
     if names_keys_town(address):
         return in_keys(lat, lng)
-    return True
+    return grid_plausible(address, lat, lng)
+
+
+# ---- Miami-Dade street-grid sanity check (build order #232) ----------------
+# Unincorporated Miami-Dade addresses carry their own position: "7538 SW 64th
+# St" is at SW 75th Ave (house number / 100) and SW 64th St (the street), and
+# "14435 SW 84th Ct" is at SW 144th St and SW 84th Ave. A geocoder that only
+# matched the street (and dropped a pin in the middle of a street that runs
+# 20 miles) is caught by comparing the pin with where the grid says it belongs.
+GRID_ORIGIN = (25.7743, -80.1937)      # Flagler St & Miami Ave
+GRID_DEG_PER_STREET = 0.00096          # latitude per numbered street
+GRID_DEG_PER_AVE = 0.001604            # longitude per numbered avenue
+_GRID_RE = re.compile(
+    r"^\s*(\d{4,6})\s+(NE|NW|SE|SW)\.?\s+(\d{1,3})\s*(?:st|nd|rd|th)?\.?\s+"
+    r"(street|st|terrace|ter|lane|ln|avenue|ave|court|ct|place|pl|path)\b", re.IGNORECASE)
+_EW_SUFFIXES = {"street", "st", "terrace", "ter", "lane", "ln"}   # numbered streets (run east-west)
+_BROWARD_CITIES = ("fort lauderdale", "ft lauderdale", "hollywood", "pembroke pines", "miramar", "davie",
+                   "plantation", "sunrise", "pompano", "deerfield", "lauderhill", "weston", "hallandale",
+                   "dania", "tamarac", "margate", "coconut creek", "oakland park", "cooper city", "parkland",
+                   "lauderdale lakes", "wilton manors", "coral springs", "broward")
+_MD_ZIP_RANGES = ((33010, 33018), (33030, 33039), (33054, 33056), (33101, 33199), (33233, 33299))
+
+
+def _grid_expected(address: str):
+    """(lat, lng) the Miami-Dade grid puts this address at, or None when the
+    address isn't a plain 4+ digit numbered-street address in Miami-Dade."""
+    a = (address or "").strip()
+    m = _GRID_RE.match(a)
+    if not m:
+        return None
+    low = a.lower()
+    if names_keys_town(a) or any(c in low for c in _BROWARD_CITIES):
+        return None
+    zips = re.findall(r"\b(\d{5})(?:-\d{4})?\b", a[m.end():])
+    if zips and not any(lo <= int(zips[-1]) <= hi for lo, hi in _MD_ZIP_RANGES):
+        return None
+    house, quad, num, suffix = int(m.group(1)), m.group(2).upper(), int(m.group(3)), m.group(4).lower()
+    if suffix in _EW_SUFFIXES:
+        street, ave = num, house / 100.0
+    else:
+        street, ave = house / 100.0, num
+    lat = GRID_ORIGIN[0] + (1 if quad[0] == "N" else -1) * street * GRID_DEG_PER_STREET
+    lng = GRID_ORIGIN[1] + (1 if quad[1] == "E" else -1) * ave * GRID_DEG_PER_AVE
+    return lat, lng
+
+
+def grid_plausible(address: str, lat: float, lng: float) -> bool:
+    """False when the pin is far from where the street grid puts the address."""
+    exp = _grid_expected(address)
+    if exp is None:
+        return True
+    tol_lat = 0.03 + 0.05 * abs(exp[0] - GRID_ORIGIN[0])
+    tol_lng = 0.03 + 0.05 * abs(exp[1] - GRID_ORIGIN[1])
+    return abs(lat - exp[0]) <= tol_lat and abs(lng - exp[1]) <= tol_lng
 
 
 def in_market(lat: float, lng: float) -> bool:
@@ -183,6 +236,10 @@ def _get(name, url, **kw):
     return res.json()
 
 
+def _has_house_number(text: str) -> bool:
+    return bool(re.match(r"^\s*\d+[a-z]?\s+\D", text or ""))
+
+
 def _geocode_ors(text):
     lat_min, lat_max, lng_min, lng_max = MARKET_BOUNDS
     data = _get("ors", ORS_GEOCODE_URL, params={
@@ -195,6 +252,10 @@ def _geocode_ors(text):
         return None
     lng, lat = features[0]["geometry"]["coordinates"]
     props = features[0].get("properties") or {}
+    # A street-level answer for an address that has a house number is the
+    # middle of a street that can run 20 miles -- not the house (#232).
+    if _has_house_number(text) and props.get("layer") not in (None, "address"):
+        return None
     return float(lat), float(lng), props.get("locality") or "", props.get("postalcode") or ""
 
 
@@ -220,6 +281,8 @@ def _geocode_nominatim(text):
     if not results:
         return None
     a = results[0].get("address") or {}
+    if _has_house_number(text) and (results[0].get("class") == "highway" or not a.get("house_number")):
+        return None
     city = a.get("city") or a.get("town") or a.get("village") or a.get("hamlet") or ""
     return float(results[0]["lat"]), float(results[0]["lon"]), city, a.get("postcode") or ""
 
