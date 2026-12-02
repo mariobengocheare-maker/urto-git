@@ -10919,7 +10919,7 @@ const mapPanel = document.getElementById('mapPanel');
 const mapPanelBody = document.getElementById('mapPanelBody');
 const mapGeocodeStatus = document.getElementById('mapGeocodeStatus');
 let leafletLoading = null;
-let urtoMap = null, mapTileLayers = [], mapClientLayer = null, mapCommunityLayer = null, mapClosingLayer = null;
+let urtoMap = null, mapTileLayers = [], mapClientLayer = null, mapCommunityLayer = null, mapCommunityPinLayer = null, mapClosingLayer = null;
 let mapData = null;
 let mapMode = null;          // null | 'draw' | 'place'
 let mapDraw = null;          // { listId, name, points, layer }
@@ -10963,6 +10963,11 @@ async function initMapTab() {
       preferCanvas: true,
     });
     mapCommunityLayer = L.layerGroup().addTo(urtoMap);
+    mapCommunityPinLayer = L.layerGroup().addTo(urtoMap);
+    // A building-sized outline is smaller than a pixel when the whole market
+    // is in view, so each community also gets a ring marker that shows while
+    // zoomed out and gives way to the real outline once zoomed in (#233).
+    urtoMap.on('zoomend', syncCommunityPins);
     mapClientLayer = L.layerGroup().addTo(urtoMap);
     mapClosingLayer = L.layerGroup().addTo(urtoMap);
     setMapLayer(mapLayerChoice === 'satellite' ? 'satellite' : 'street');
@@ -11034,12 +11039,21 @@ function renderMapFilters() {
   }));
 }
 
+function syncCommunityPins() {
+  if (!urtoMap || !mapCommunityPinLayer) return;
+  const show = urtoMap.getZoom() < 15;
+  const has = urtoMap.hasLayer(mapCommunityPinLayer);
+  if (show && !has) mapCommunityPinLayer.addTo(urtoMap);
+  if (!show && has) urtoMap.removeLayer(mapCommunityPinLayer);
+}
+
 function renderMapData() {
   if (!urtoMap || !mapData) return;
   // Communities first, then clients -- with one shared canvas, later layers
   // paint (and take clicks) on top, so a house inside an outline is still
   // clickable on its own. Closed-deal stars are DOM markers above both.
   mapCommunityLayer.clearLayers();
+  mapCommunityPinLayer.clearLayers();
   mapClientLayer.clearLayers();
   mapClosingLayer.clearLayers();
   for (const l of mapData.lists) {
@@ -11053,7 +11067,14 @@ function renderMapData() {
     poly.bindTooltip(escapeHtml(l.name), { sticky: true, className: 'map-tip' });
     poly.on('click', (e) => { if (mapMode) return onMapClick(e); openCommunityPanel(l.id); });
     poly.addTo(mapCommunityLayer);
+    const ring = L.circleMarker(poly.getBounds().getCenter(), {
+      radius: 11, color, weight: 3, fillColor: color, fillOpacity: 0.3, bubblingMouseEvents: false,
+    });
+    ring.bindTooltip(escapeHtml(l.name), { className: 'map-tip' });
+    ring.on('click', (e) => { if (mapMode) return onMapClick(e); openCommunityPanel(l.id); });
+    ring.addTo(mapCommunityPinLayer);
   }
+  syncCommunityPins();
   for (const c of mapData.clients) {
     if (mapHidden.has(mapClientCategory(c))) continue;
     const fill = MAP_STATUS_COLORS[c.followup_status] || MAP_NO_SCHEDULE_COLOR;
