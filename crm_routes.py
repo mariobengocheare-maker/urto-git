@@ -205,6 +205,18 @@ def crm_lead_tier_text(tier):
         return jsonify({"error": str(e)}), 400
 
 
+@crm_bp.route("/api/crm/lead_tiers/<int:tier>/members", methods=["PUT"])
+def crm_lead_tier_add_members(tier):
+    data = request.get_json(silent=True) or {}
+    ids = data.get("client_ids")
+    if not isinstance(ids, list) or not ids:
+        return jsonify({"error": "Pick at least one person."}), 400
+    try:
+        return jsonify(crm.add_clients_to_lead_tier(tier, ids, bool(data.get("undo"))))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+
 @crm_bp.route("/api/crm/clients/<int:client_id>/lead_tier", methods=["PUT"])
 def crm_client_lead_tier(client_id):
     data = request.get_json(silent=True) or {}

@@ -1698,6 +1698,45 @@
   .lt-edit { display: none; padding: 16px 20px 0; }
   .lt-edit input, .lt-edit textarea { width: 100%; margin-bottom: 10px; display: block; }
 
+  .lt-btn.add { background: color-mix(in srgb, var(--c) 22%, transparent); border-color: color-mix(in srgb, var(--c) 55%, transparent); }
+  .lt-btn.add:hover:not(:disabled) { background: color-mix(in srgb, var(--c) 34%, transparent); }
+  .lt-add {
+    display: none; margin: 0 0 18px; padding: 14px; border-radius: 16px;
+    background: rgba(0,0,0,.22); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  }
+  .lt-add.show { display: block; animation: ltPopIn .16s ease-out; }
+  .lt-add-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .lt-add-title { flex: 1; min-width: 0; font-weight: 700; font-size: 1rem; }
+  .lt-add-head .lt-btn { padding: 6px 11px; }
+  .lt-add-tools { display: flex; flex-direction: column; gap: 8px; }
+  .lt-add-tools input { width: 100%; border-radius: 999px !important; padding: 9px 16px; }
+  .lt-add-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .lt-add-filters button {
+    font: inherit; font-size: .78rem; font-weight: 600; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+    border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05); color: var(--muted);
+  }
+  .lt-add-filters button.active { color: #fff; background: color-mix(in srgb, var(--c, #888) 30%, transparent); border-color: color-mix(in srgb, var(--c, #888) 65%, transparent); }
+  .lt-add-bar { display: flex; align-items: center; gap: 10px; margin: 12px 2px 6px; font-size: .86rem; }
+  .lt-add-all { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text); }
+  .lt-add-all input, .lt-add-row input { width: 18px; height: 18px; margin: 0; accent-color: var(--c); flex: none; }
+  .lt-add-count { margin-left: auto; color: var(--muted); }
+  .lt-add-list { max-height: 340px; overflow-y: auto; border-radius: 12px; border: 1px solid rgba(255,255,255,.08); }
+  .lt-add-row {
+    display: flex; align-items: center; gap: 12px; padding: 9px 12px; cursor: pointer;
+    border-bottom: 1px solid rgba(255,255,255,.06);
+  }
+  .lt-add-row:last-child { border-bottom: 0; }
+  .lt-add-row:hover { background: rgba(255,255,255,.04); }
+  .lt-add-row.checked { background: color-mix(in srgb, var(--c) 12%, transparent); }
+  .lt-add-row .lt-av { width: 30px; height: 30px; font-size: .72rem; }
+  .lt-add-main { flex: 1; min-width: 0; }
+  .lt-add-name { font-weight: 600; overflow-wrap: anywhere; }
+  .lt-add-meta { font-size: .78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lt-add-row .lt-mini { flex: none; }
+  .lt-add-row .lt-cold { flex: none; font-size: .7rem; color: var(--muted); border: 1px solid rgba(255,255,255,.14); border-radius: 999px; padding: 2px 7px; }
+  .lt-add-list .empty-state, .lt-add-list .lt-add-more { padding: 14px; text-align: center; font-size: .86rem; color: var(--muted); }
+  .lt-add-foot { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .lt-add-foot .lt-btn.ink { flex: 1; min-width: 180px; padding: 11px 16px; font-size: .92rem; }
   .lt-chips { display: flex; flex-wrap: wrap; gap: 10px; }
   .lt-bubble {
     display: inline-flex; align-items: center; gap: 10px; max-width: 100%; min-width: 0;
@@ -1812,6 +1851,10 @@
     .lt-panel-head h2 { font-size: 1.2rem; }
     .lt-panel-body { padding: 14px; }
     .lt-drag-hint { display: none; }
+    .lt-add { padding: 12px; }
+    .lt-add-filters { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+    .lt-add-filters button { flex: none; white-space: nowrap; }
+    .lt-add-list { max-height: 50vh; }
     .lt-bubble { padding-right: 14px; }
     .lt-move { flex-wrap: wrap; row-gap: 2px; }
     .lt-move .when { margin-left: 34px; width: 100%; }
@@ -2216,7 +2259,28 @@
       <div class="lt-panel-body">
         <div class="lt-panel-tools">
           <input type="text" id="ltSearch" placeholder="Search this tier…">
+          <button class="lt-btn add" type="button" id="ltAddBtn">＋ Add people</button>
           <button class="lt-btn ink" type="button" id="ltDialBtn">📞 Dial this tier</button>
+        </div>
+        <div class="lt-add" id="ltAddBox">
+          <div class="lt-add-head">
+            <div class="lt-add-title" id="ltAddTitle">Add people to this tier</div>
+            <button class="lt-btn" type="button" id="ltAddCloseBtn" aria-label="Close">✕</button>
+          </div>
+          <div class="lt-add-tools">
+            <input type="text" id="ltAddSearch" placeholder="Search by name, phone or address…">
+            <div class="lt-add-filters" id="ltAddFilters"></div>
+          </div>
+          <div class="lt-add-bar">
+            <label class="lt-add-all"><input type="checkbox" id="ltAddAll"> <span id="ltAddAllLabel">Select all shown</span></label>
+            <span class="lt-add-count" id="ltAddCount"></span>
+          </div>
+          <div class="lt-add-list" id="ltAddList"></div>
+          <div class="lt-add-foot">
+            <button class="lt-btn ink" type="button" id="ltAddSaveBtn" disabled>Add to this tier</button>
+            <button class="lt-btn" type="button" id="ltAddCancelBtn">Cancel</button>
+          </div>
+          <div class="error-box" id="ltAddError" style="display:none"></div>
         </div>
         <div class="lt-chips" id="ltChips"></div>
         <div class="lt-more" id="ltMore"></div>
@@ -6196,6 +6260,7 @@ let ltTiers = [1, 2, 3, 4, 5].map(t => ({ tier: t, name: LT_DEFAULT_NAMES[t], de
 let ltTiersLoaded = null;
 let ltStats = { moved_up_30d: 0, moved_down_30d: 0, recent_moves: [] };
 let ltSelected = 1;
+const ltAdd = { selected: new Set(), filter: 'all', open: false };   // the "+ Add people" picker
 let ltShowAll = false;
 let ltBuilt = false;
 let ltToastTimer = null;
@@ -6333,7 +6398,7 @@ function ltRenderPyramid() {
 }
 
 function ltSelectTier(t, scroll) {
-  if (t !== ltSelected) { ltShowAll = false; document.getElementById('ltSearch').value = ''; }
+  if (t !== ltSelected) { ltShowAll = false; document.getElementById('ltSearch').value = ''; if (ltAdd.open) ltCloseAdd(); }
   ltSelected = t;
   document.getElementById('ltEditBox').style.display = 'none';
   ltRenderPyramid();
@@ -6380,7 +6445,7 @@ function ltRenderPanel(flashId) {
   const chipsEl = document.getElementById('ltChips');
   const limit = ltShowAll ? list.length : 60;
   if (!list.length) {
-    chipsEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1">${document.getElementById('ltSearch').value.trim() ? 'Nobody in this tier matches your search.' : (t === 5 ? 'No cold leads — everyone has been placed higher.' : 'Nobody in this tier yet. Move someone up from a lower tier, or set their tier on their client card.')}</div>`;
+    chipsEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1">${document.getElementById('ltSearch').value.trim() ? 'Nobody in this tier matches your search.' : (t === 5 ? 'No cold leads — everyone has been placed higher.' : 'Nobody in this tier yet. Tap ＋ Add people to put several people here at once.')}</div>`;
   } else {
     chipsEl.innerHTML = list.slice(0, limit).map((c, i) =>
       `<div class="lt-bubble" role="button" tabindex="0" draggable="true" data-id="${c.id}" style="--d:${Math.min(i, 40) * 0.012}s" title="${escapeHtml(c.name)}${c.phone ? ' · ' + escapeHtml(c.phone) : ''}">
@@ -6396,6 +6461,7 @@ function ltRenderPanel(flashId) {
       if (flashId && Number(flashId) === id) bub.classList.add('flash');
     });
   }
+  if (ltAdd.open) { ltRenderAddFilters(); ltRenderAddList(); }
   const more = document.getElementById('ltMore');
   more.innerHTML = list.length > limit ? `<button class="lt-btn" type="button">Show all ${list.length}</button>` : '';
   if (list.length > limit) more.querySelector('button').addEventListener('click', () => { ltShowAll = true; ltRenderPanel(); });
@@ -6658,6 +6724,172 @@ document.getElementById('ltEditSaveBtn').addEventListener('click', async () => {
   } finally {
     btn.disabled = false;
   }
+});
+
+/* "+ Add people": pick as many clients as you want from the other tiers and
+   put them all in this tier in one go (one request, one Undo). */
+function ltAddCandidates() {
+  const t = ltSelected;
+  const q = document.getElementById('ltAddSearch').value.trim().toLowerCase();
+  const qDigits = q.replace(/\D/g, '');
+  let list = allClients.filter(c => clientTier(c) !== t);
+  if (ltAdd.filter !== 'all') list = list.filter(c => clientTier(c) === Number(ltAdd.filter));
+  if (q) {
+    list = list.filter(c => {
+      const hay = `${c.name || ''} ${c.address || ''}`.toLowerCase();
+      if (hay.includes(q)) return true;
+      return qDigits.length >= 3 && String(c.phone || '').replace(/\D/g, '').includes(qDigits);
+    });
+  }
+  return list.sort((a, b) => clientTier(a) - clientTier(b) || String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
+}
+function ltRenderAddFilters() {
+  const t = ltSelected;
+  const counts = ltCounts();
+  const total = allClients.filter(c => clientTier(c) !== t).length;
+  const opts = [['all', `Everyone else (${total})`]].concat(
+    [1, 2, 3, 4, 5].filter(n => n !== t).map(n => [String(n), `T${n} · ${ltTierInfo(n).name} (${counts[n]})`]));
+  const el = document.getElementById('ltAddFilters');
+  el.innerHTML = opts.map(([k, label]) =>
+    `<button type="button" data-f="${k}" class="${ltAdd.filter === k ? 'active' : ''}" style="${k === 'all' ? '' : ltVars(Number(k))}">${escapeHtml(label)}</button>`).join('');
+  el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    ltAdd.filter = b.dataset.f;
+    ltRenderAddFilters();
+    ltRenderAddList();
+  }));
+}
+function ltRenderAddList() {
+  const t = ltSelected;
+  const list = ltAddCandidates();
+  const shown = list.slice(0, 300);
+  const listEl = document.getElementById('ltAddList');
+  if (!list.length) {
+    listEl.innerHTML = `<div class="empty-state">${document.getElementById('ltAddSearch').value.trim() ? 'Nobody matches your search.' : 'Everyone is already in this tier.'}</div>`;
+  } else {
+    listEl.innerHTML = shown.map(c => {
+      const on = ltAdd.selected.has(Number(c.id));
+      const ct = clientTier(c);
+      const meta = [c.phone, c.address].filter(Boolean).join(' · ');
+      return `<label class="lt-add-row${on ? ' checked' : ''}" data-id="${c.id}">
+        <input type="checkbox" ${on ? 'checked' : ''}>
+        <span class="lt-av" style="${ltVars(ct)}">${escapeHtml(ltInitials(c.name))}</span>
+        <span class="lt-add-main"><span class="lt-add-name">${escapeHtml(c.name)}</span>${meta ? `<span class="lt-add-meta" style="display:block">${escapeHtml(meta)}</span>` : ''}</span>
+        ${ct === 5 ? '<span class="lt-cold">Cold</span>' : ltMiniBadge(c)}
+      </label>`;
+    }).join('') + (list.length > shown.length ? `<div class="lt-add-more">Showing the first ${shown.length} of ${list.length} — search to find others. "Select all shown" still picks all ${list.length}.</div>` : '');
+    listEl.querySelectorAll('.lt-add-row').forEach(row => {
+      const id = Number(row.dataset.id);
+      row.querySelector('input').addEventListener('change', (e) => {
+        if (e.target.checked) ltAdd.selected.add(id); else ltAdd.selected.delete(id);
+        row.classList.toggle('checked', e.target.checked);
+        ltUpdateAddCount();
+      });
+    });
+  }
+  ltUpdateAddCount();
+}
+function ltUpdateAddCount() {
+  const t = ltSelected;
+  const list = ltAddCandidates();
+  const n = ltAdd.selected.size;
+  const allBox = document.getElementById('ltAddAll');
+  const shownSelected = list.filter(c => ltAdd.selected.has(Number(c.id))).length;
+  allBox.checked = list.length > 0 && shownSelected === list.length;
+  allBox.indeterminate = shownSelected > 0 && shownSelected < list.length;
+  allBox.disabled = list.length === 0;
+  document.getElementById('ltAddAllLabel').textContent = `Select all shown (${list.length})`;
+  document.getElementById('ltAddCount').textContent = n ? `${n} picked` : '';
+  const btn = document.getElementById('ltAddSaveBtn');
+  btn.disabled = n === 0;
+  btn.textContent = n ? `Add ${n} ${n === 1 ? 'person' : 'people'} to Tier ${t} · ${ltTierInfo(t).name}` : `Pick people to add to Tier ${t}`;
+}
+function ltOpenAdd() {
+  ltClosePop();
+  ltAdd.selected = new Set();
+  ltAdd.filter = 'all';
+  ltAdd.open = true;
+  const t = ltSelected;
+  document.getElementById('ltAddTitle').textContent = `Add people to Tier ${t} · ${ltTierInfo(t).name}`;
+  document.getElementById('ltAddSearch').value = '';
+  document.getElementById('ltAddError').style.display = 'none';
+  document.getElementById('ltAddBox').classList.add('show');
+  ltRenderAddFilters();
+  ltRenderAddList();
+  document.getElementById('ltAddSearch').focus();
+}
+function ltCloseAdd() {
+  ltAdd.open = false;
+  ltAdd.selected = new Set();
+  document.getElementById('ltAddBox').classList.remove('show');
+}
+async function ltBulkMove(tier, ids, undo) {
+  const res = await fetch(`/api/crm/lead_tiers/${tier}/members`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ client_ids: ids, undo: !!undo }),
+  });
+  const d = await res.json().catch(() => null);
+  if (!res.ok || !d || d.error) throw new Error((d && d.error) || `server answered ${res.status}`);
+  for (const c of d.clients || []) {
+    const i = allClients.findIndex(x => Number(x.id) === Number(c.id));
+    if (i >= 0) allClients[i] = { ...allClients[i], lead_tier: c.lead_tier, lead_tier_changed_at: c.lead_tier_changed_at };
+  }
+  return d;
+}
+function ltAfterBulk() {
+  if (crmTiersView.style.display !== 'none') { ltRenderPyramid(); ltRenderPanel(); }
+  ltLoadTierInfo().then(() => {
+    if (crmTiersView.style.display !== 'none') { ltRenderPyramid(); ltRenderMoves(); }
+  }).catch(() => {});
+  if (crmClientsView.style.display !== 'none') renderClientList(filterClients(clientSearchInput.value));
+}
+document.getElementById('ltAddBtn').addEventListener('click', () => {
+  if (ltAdd.open) ltCloseAdd(); else ltOpenAdd();
+});
+document.getElementById('ltAddCloseBtn').addEventListener('click', ltCloseAdd);
+document.getElementById('ltAddCancelBtn').addEventListener('click', ltCloseAdd);
+document.getElementById('ltAddSearch').addEventListener('input', () => ltRenderAddList());
+document.getElementById('ltAddAll').addEventListener('change', (e) => {
+  const list = ltAddCandidates();
+  for (const c of list) {
+    if (e.target.checked) ltAdd.selected.add(Number(c.id)); else ltAdd.selected.delete(Number(c.id));
+  }
+  ltRenderAddList();
+});
+document.getElementById('ltAddSaveBtn').addEventListener('click', async () => {
+  const t = ltSelected;
+  const ids = [...ltAdd.selected];
+  if (!ids.length) return;
+  const btn = document.getElementById('ltAddSaveBtn');
+  const err = document.getElementById('ltAddError');
+  err.style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = 'Adding…';
+  let d;
+  try {
+    d = await ltBulkMove(t, ids, false);
+  } catch (e) {
+    err.textContent = `Couldn't add them — ${e.message || 'something went wrong'}. Nothing was changed.`;
+    err.style.display = 'block';
+    ltUpdateAddCount();
+    return;
+  }
+  ltCloseAdd();
+  const moved = (d.moved || []).map(m => m.id);
+  const n = moved.length;
+  const ups = (d.moved || []).filter(m => m.to_tier < m.from_tier).length;
+  ltAfterBulk();
+  if (ups && crmTiersView.style.display !== 'none') ltBurst(t);
+  const info = ltTierInfo(t);
+  ltToast(n ? `＋ ${n === 1 ? d.moved[0].name : n + ' people'} added to Tier ${t} · ${info.name}` : 'Nobody was moved — they were already in this tier.', t,
+    n ? async () => {
+      try {
+        const u = await ltBulkMove(t, moved, true);
+        ltAfterBulk();
+        ltToast(`↩ Put ${u.moved.length === 1 ? u.moved[0].name : u.moved.length + ' people'} back where they were`, t, null);
+      } catch (e) {
+        alert(`Couldn't undo — ${e.message || 'something went wrong'}.`);
+      }
+    } : null);
 });
 
 document.getElementById('ltDialBtn').addEventListener('click', () => {

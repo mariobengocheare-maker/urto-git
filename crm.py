@@ -3564,19 +3564,18 @@ def set_lead_tier_text(tier, name=None, description=None) -> dict:
     return {"tier": t, **entry}
 
 
-def set_client_lead_tier(client_id, tier, undo=False) -> dict:
-    """Moves a client to a tier. Records the move (lead_tier_moves) and the
-    activity log; never writes into the client's notes. With undo=True (the
-    Undo button right after a move), the move just made is removed instead of
-    a second, opposite move being recorded, so the up/down counts stay true."""
-    t = _clean_tier(tier)
-    conn = get_conn()
-    row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
-    if not row:
-        conn.close()
-        return None
+def _lead_tier_apply(conn, row, t, undo=False):
+    """Moves one client row to tier t inside an open connection (no commit,
+    no backup). Returns a short description of what changed, or None.
+    With undo=True, the client's newest move is removed instead of a new one
+    being recorded, but only if it was a recent move from tier t to where
+    they are now."""
+    client_id = row["id"]
     old = row["lead_tier"] or 5
-    if undo and old != t:
+    if old == t:
+        return None
+    now = _now().isoformat(timespec="seconds")
+    if undo:
         last = conn.execute(
             "SELECT * FROM lead_tier_moves WHERE client_id = ? ORDER BY id DESC LIMIT 1", (client_id,)
         ).fetchone()
@@ -3590,28 +3589,95 @@ def set_client_lead_tier(client_id, tier, undo=False) -> dict:
                 "UPDATE clients SET lead_tier = ?, lead_tier_changed_at = ? WHERE id = ?",
                 (None if t == 5 else t, prev["moved_at"] if prev else None, client_id),
             )
-            conn.commit()
-            row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
-            conn.close()
-            on_data_changed("lead tier", f"{row['name']}: undid move, back to tier {t}")
-            return client_to_dict(row)
-    if old != t:
-        now = _now().isoformat(timespec="seconds")
-        conn.execute(
-            "UPDATE clients SET lead_tier = ?, lead_tier_changed_at = ? WHERE id = ?",
-            (None if t == 5 else t, now, client_id),
-        )
-        conn.execute(
-            "INSERT INTO lead_tier_moves (client_id, client_name, from_tier, to_tier, moved_at) VALUES (?, ?, ?, ?, ?)",
-            (client_id, row["name"], old, t, now),
-        )
+            return f"{row['name']}: undid move, back to tier {t}"
+    conn.execute(
+        "UPDATE clients SET lead_tier = ?, lead_tier_changed_at = ? WHERE id = ?",
+        (None if t == 5 else t, now, client_id),
+    )
+    conn.execute(
+        "INSERT INTO lead_tier_moves (client_id, client_name, from_tier, to_tier, moved_at) VALUES (?, ?, ?, ?, ?)",
+        (client_id, row["name"], old, t, now),
+    )
+    return f"{row['name']}: tier {old} → tier {t}"
+
+
+def set_client_lead_tier(client_id, tier, undo=False) -> dict:
+    """Moves a client to a tier. Records the move (lead_tier_moves) and the
+    activity log; never writes into the client's notes. With undo=True (the
+    Undo button right after a move), the move just made is removed instead of
+    a second, opposite move being recorded, so the up/down counts stay true."""
+    t = _clean_tier(tier)
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
+    if not row:
+        conn.close()
+        return None
+    desc = _lead_tier_apply(conn, row, t, undo)
+    if desc:
         conn.commit()
         row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
-        conn.close()
-        on_data_changed("lead tier", f"{row['name']}: tier {old} → tier {t}")
-    else:
-        conn.close()
+    conn.close()
+    if desc:
+        on_data_changed("lead tier", desc)
     return client_to_dict(row)
+
+
+def add_clients_to_lead_tier(tier, client_ids, undo=False) -> dict:
+    """Puts many clients into one tier in one go (the tier panel's "Add people"
+    picker). Each one gets its own recorded move, exactly like moving them one
+    at a time, but there's a single save/backup. With undo=True (the Undo on
+    that batch's message), each listed client whose newest recent move was
+    INTO this tier is put back where they came from."""
+    t = _clean_tier(tier)
+    ids = []
+    for v in client_ids or []:
+        try:
+            i = int(v)
+        except (TypeError, ValueError):
+            continue
+        if i not in ids:
+            ids.append(i)
+    conn = get_conn()
+    moved, changes = [], []
+    recent = (_now() - timedelta(minutes=15)).isoformat(timespec="seconds")
+    for cid in ids:
+        row = conn.execute("SELECT * FROM clients WHERE id = ?", (cid,)).fetchone()
+        if not row:
+            continue
+        if undo:
+            if (row["lead_tier"] or 5) != t:
+                continue
+            last = conn.execute(
+                "SELECT * FROM lead_tier_moves WHERE client_id = ? ORDER BY id DESC LIMIT 1", (cid,)
+            ).fetchone()
+            if not (last and last["to_tier"] == t and last["moved_at"] >= recent):
+                continue
+            back = last["from_tier"] or 5
+            desc = _lead_tier_apply(conn, row, back, undo=True)
+            if desc:
+                moved.append({"id": cid, "name": row["name"], "from_tier": t, "to_tier": back})
+                changes.append(desc)
+        else:
+            old = row["lead_tier"] or 5
+            desc = _lead_tier_apply(conn, row, t)
+            if desc:
+                moved.append({"id": cid, "name": row["name"], "from_tier": old, "to_tier": t})
+                changes.append(desc)
+    if changes:
+        conn.commit()
+    clients = [client_to_dict(r) for r in conn.execute(
+        f"SELECT * FROM clients WHERE id IN ({','.join('?' * len(ids)) or 'NULL'})", ids
+    ).fetchall()] if ids else []
+    conn.close()
+    if changes:
+        if undo:
+            detail = f"Undid adding {len(changes)} to tier {t}"
+        else:
+            detail = f"{len(changes)} added to tier {t}: " + ", ".join(m["name"] for m in moved[:20])
+            if len(moved) > 20:
+                detail += f" and {len(moved) - 20} more"
+        on_data_changed("lead tier", detail)
+    return {"tier": t, "moved": moved, "clients": clients}
 
 
 def get_missed_followups() -> list:
