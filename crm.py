@@ -809,6 +809,7 @@ def _write_full_data_export(backup_dir: Path):
         "showing_days": [dict(r) for r in conn.execute("SELECT * FROM showing_days ORDER BY id").fetchall()],
         "showing_stops": [dict(r) for r in conn.execute("SELECT * FROM showing_stops ORDER BY id").fetchall()],
         "skiptrace_results": [dict(r) for r in conn.execute("SELECT * FROM skiptrace_results ORDER BY id").fetchall()],
+        "lead_tier_moves": [dict(r) for r in conn.execute("SELECT * FROM lead_tier_moves ORDER BY id").fetchall()],
         "activity_log": [dict(r) for r in conn.execute("SELECT * FROM activity_log ORDER BY id").fetchall()],
     }
     conn.close()
@@ -862,7 +863,7 @@ def import_full_data_export(data: dict) -> dict:
         "clients", "notes", "call_log", "dialer_calls", "contact_lists", "contact_list_members", "cre_units",
         "chess_pieces", "events", "document_types", "transactions", "transaction_documents",
         "lookup_stats", "text_presets", "text_sequences", "text_sequence_sends", "commission_entries", "eos_rocks", "waterfall_items",
-        "showing_days", "showing_stops", "skiptrace_results", "weekly_scorecards", "no_work_days", "deleted_clients", "trash", "activity_log",
+        "showing_days", "showing_stops", "skiptrace_results", "weekly_scorecards", "no_work_days", "deleted_clients", "trash", "lead_tier_moves", "activity_log",
     ]
     counts = {}
     try:
@@ -2050,6 +2051,21 @@ def init_db():
         conn.execute("ALTER TABLE clients ADD COLUMN lng REAL")
         conn.execute("ALTER TABLE clients ADD COLUMN geo_address TEXT")
         conn.execute("ALTER TABLE clients ADD COLUMN geo_status TEXT")
+    if "lead_tier" not in clients_cols:
+        # Lead Tiers (build order #234): 1 = active listing ... 5 = cold.
+        # NULL means tier 5 (everyone not placed higher).
+        conn.execute("ALTER TABLE clients ADD COLUMN lead_tier INTEGER")
+        conn.execute("ALTER TABLE clients ADD COLUMN lead_tier_changed_at TEXT")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS lead_tier_moves (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
+            client_name TEXT,
+            from_tier INTEGER NOT NULL,
+            to_tier INTEGER NOT NULL,
+            moved_at TEXT NOT NULL
+        )
+    """)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS notes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -3283,6 +3299,12 @@ def merge_clients(keep_id, remove_ids) -> dict:
                 conn.execute("UPDATE clients SET phone = ? WHERE id = ?", (dup["phone"], keep_id))
             if not keep["address"] and dup["address"]:
                 conn.execute("UPDATE clients SET address = ? WHERE id = ?", (dup["address"], keep_id))
+            conn.execute("UPDATE lead_tier_moves SET client_id = ? WHERE client_id = ?", (keep_id, rid))
+            if (dup["lead_tier"] or 5) < (keep["lead_tier"] or 5):
+                conn.execute(
+                    "UPDATE clients SET lead_tier = ?, lead_tier_changed_at = ? WHERE id = ?",
+                    (dup["lead_tier"], dup["lead_tier_changed_at"], keep_id),
+                )
             if keep["interval_days"] is None and dup["interval_days"] is not None:
                 conn.execute(
                     "UPDATE clients SET frequency_label = ?, interval_days = ?, next_followup_date = ? WHERE id = ?",
@@ -3452,6 +3474,144 @@ def mark_low_importance(client_id) -> dict:
     result["low_importance_list_created"] = created
     result["removed_from_lists"] = removed
     return result
+
+
+# ---------------------------------------------------------------------------
+# Lead Tiers (build order #234): every client sits in one of five tiers, from
+# 1 (an active listing) down to 5 (cold -- everyone not placed higher, which
+# is what NULL means). Mario can rename/re-describe each tier; the text lives
+# in app_settings, so an edit never touches a client row.
+# ---------------------------------------------------------------------------
+LEAD_TIER_DEFAULTS = [
+    {"tier": 1, "name": "Active Listing", "description": "Listed and on the market right now."},
+    {"tier": 2, "name": "Appointment Done", "description": "We've had the listing appointment, but it isn't listed yet."},
+    {"tier": 3, "name": "Warm Lead", "description": "Talking about setting a listing appointment."},
+    {"tier": 4, "name": "Someday Seller", "description": "Open to selling one day — one step above cold."},
+    {"tier": 5, "name": "Cold Lead", "description": "Everyone else."},
+]
+
+
+def _lead_tier_texts() -> list:
+    try:
+        saved = json.loads(_get_setting("lead_tier_texts") or "{}")
+    except ValueError:
+        saved = {}
+    out = []
+    for d in LEAD_TIER_DEFAULTS:
+        s = saved.get(str(d["tier"])) or {}
+        out.append({
+            "tier": d["tier"],
+            "name": (s.get("name") or "").strip() or d["name"],
+            "description": s["description"] if isinstance(s.get("description"), str) else d["description"],
+        })
+    return out
+
+
+def _clean_tier(tier):
+    try:
+        t = int(tier)
+    except (TypeError, ValueError):
+        raise ValueError("Pick a tier from 1 to 5.")
+    if t < 1 or t > 5:
+        raise ValueError("Pick a tier from 1 to 5.")
+    return t
+
+
+def get_lead_tiers() -> dict:
+    """The five tiers (name, description, how many clients are in each), plus
+    the last 30 days of movement between tiers and the most recent moves."""
+    conn = get_conn()
+    counts = {t: 0 for t in range(1, 6)}
+    for r in conn.execute("SELECT COALESCE(lead_tier, 5) AS t, COUNT(*) AS n FROM clients GROUP BY COALESCE(lead_tier, 5)"):
+        if 1 <= r["t"] <= 5:
+            counts[r["t"]] += r["n"]
+    since = (_now() - timedelta(days=30)).isoformat(timespec="seconds")
+    up = down = 0
+    for r in conn.execute("SELECT from_tier, to_tier FROM lead_tier_moves WHERE moved_at >= ?", (since,)):
+        if r["to_tier"] < r["from_tier"]:
+            up += 1
+        elif r["to_tier"] > r["from_tier"]:
+            down += 1
+    recent = [dict(r) for r in conn.execute(
+        "SELECT id, client_id, client_name, from_tier, to_tier, moved_at FROM lead_tier_moves ORDER BY id DESC LIMIT 12"
+    ).fetchall()]
+    conn.close()
+    tiers = _lead_tier_texts()
+    for t in tiers:
+        t["count"] = counts[t["tier"]]
+    return {"tiers": tiers, "moved_up_30d": up, "moved_down_30d": down, "recent_moves": recent,
+            "now": _now().isoformat(timespec="seconds")}
+
+
+def set_lead_tier_text(tier, name=None, description=None) -> dict:
+    t = _clean_tier(tier)
+    try:
+        saved = json.loads(_get_setting("lead_tier_texts") or "{}")
+    except ValueError:
+        saved = {}
+    cur = next(x for x in _lead_tier_texts() if x["tier"] == t)
+    entry = {"name": cur["name"], "description": cur["description"]}
+    if name is not None:
+        name = str(name).strip()
+        if not name:
+            raise ValueError("A tier needs a name.")
+        entry["name"] = name[:60]
+    if description is not None:
+        entry["description"] = str(description).strip()[:600]
+    saved[str(t)] = entry
+    _set_setting("lead_tier_texts", json.dumps(saved))
+    on_data_changed("lead tier renamed", f"Tier {t}: {entry['name']}")
+    return {"tier": t, **entry}
+
+
+def set_client_lead_tier(client_id, tier, undo=False) -> dict:
+    """Moves a client to a tier. Records the move (lead_tier_moves) and the
+    activity log; never writes into the client's notes. With undo=True (the
+    Undo button right after a move), the move just made is removed instead of
+    a second, opposite move being recorded, so the up/down counts stay true."""
+    t = _clean_tier(tier)
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
+    if not row:
+        conn.close()
+        return None
+    old = row["lead_tier"] or 5
+    if undo and old != t:
+        last = conn.execute(
+            "SELECT * FROM lead_tier_moves WHERE client_id = ? ORDER BY id DESC LIMIT 1", (client_id,)
+        ).fetchone()
+        recent = (_now() - timedelta(minutes=15)).isoformat(timespec="seconds")
+        if last and last["to_tier"] == old and last["from_tier"] == t and last["moved_at"] >= recent:
+            conn.execute("DELETE FROM lead_tier_moves WHERE id = ?", (last["id"],))
+            prev = conn.execute(
+                "SELECT moved_at FROM lead_tier_moves WHERE client_id = ? ORDER BY id DESC LIMIT 1", (client_id,)
+            ).fetchone()
+            conn.execute(
+                "UPDATE clients SET lead_tier = ?, lead_tier_changed_at = ? WHERE id = ?",
+                (None if t == 5 else t, prev["moved_at"] if prev else None, client_id),
+            )
+            conn.commit()
+            row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
+            conn.close()
+            on_data_changed("lead tier", f"{row['name']}: undid move, back to tier {t}")
+            return client_to_dict(row)
+    if old != t:
+        now = _now().isoformat(timespec="seconds")
+        conn.execute(
+            "UPDATE clients SET lead_tier = ?, lead_tier_changed_at = ? WHERE id = ?",
+            (None if t == 5 else t, now, client_id),
+        )
+        conn.execute(
+            "INSERT INTO lead_tier_moves (client_id, client_name, from_tier, to_tier, moved_at) VALUES (?, ?, ?, ?, ?)",
+            (client_id, row["name"], old, t, now),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
+        conn.close()
+        on_data_changed("lead tier", f"{row['name']}: tier {old} → tier {t}")
+    else:
+        conn.close()
+    return client_to_dict(row)
 
 
 def get_missed_followups() -> list:

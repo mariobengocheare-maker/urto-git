@@ -1592,6 +1592,200 @@
   }
 
 
+  /* ===================== Lead Tiers (build order #234) =====================
+     Chic brutalist with pop: a warm paper panel, flat saturated tier colors,
+     hard black edges and offset shadows, heavy uppercase type, mono numbers. */
+  :root {
+    --lt1: #ffe600; --lt2: #ff6b1a; --lt3: #ff3d8b; --lt4: #8c6bff; --lt5: #2ec4ff;
+    --lt-ink: #0d0d0d; --lt-paper: #ece6d9; --lt-paper-2: #e2dbcc; --lt-muted: #5b564c;
+    --lt-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    --lt-heavy: "Arial Black", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  .lt-paper {
+    background-color: var(--lt-paper) !important; color: var(--lt-ink) !important;
+    background-image: linear-gradient(rgba(13,13,13,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(13,13,13,.05) 1px, transparent 1px) !important;
+    background-size: 28px 28px !important;
+    border: 2.5px solid var(--lt-ink) !important; border-radius: 0 !important;
+    box-shadow: 8px 8px 0 rgba(0,0,0,.55) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+  .lt-paper h2, .lt-paper h3 { color: var(--lt-ink); }
+  .lt-stage { position: relative; overflow: hidden; padding: 24px 24px 26px; }
+  .lt-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+  .lt-head { position: relative; display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; flex-wrap: wrap; margin-bottom: 26px; padding-bottom: 18px; border-bottom: 2.5px solid var(--lt-ink); }
+  .lt-kicker { font-family: var(--lt-mono); font-size: .72rem; letter-spacing: .2em; text-transform: uppercase; color: var(--lt-muted); margin-bottom: 4px; }
+  .lt-head h2 { margin: 0 0 6px; font-family: var(--lt-heavy); font-weight: 900; font-size: 2.3rem; line-height: .95; letter-spacing: -.03em; text-transform: uppercase; }
+  .lt-head .sub { margin: 0; padding-left: 0; color: var(--lt-muted); font-size: .88rem; max-width: 52ch; }
+  .lt-stats { display: flex; gap: 0; border: 2.5px solid var(--lt-ink); background: #fff; box-shadow: 4px 4px 0 var(--lt-ink); }
+  .lt-stat { min-width: 96px; padding: 8px 14px 9px; text-align: left; border-right: 2.5px solid var(--lt-ink); }
+  .lt-stat:last-child { border-right: none; }
+  .lt-stat b { display: block; font-family: var(--lt-mono); font-size: 1.55rem; font-weight: 800; line-height: 1.05; color: var(--lt-ink); font-variant-numeric: tabular-nums; }
+  .lt-stat span { display: block; line-height: 1.25; margin-top: 3px; white-space: nowrap; font-family: var(--lt-mono); font-size: .64rem; color: var(--lt-muted); text-transform: uppercase; letter-spacing: .12em; }
+  .lt-stat.hot { background: var(--lt2); } .lt-stat.hot span { color: var(--lt-ink); }
+  .lt-stat.up b { color: #0a7d3c; }
+  .lt-stat.down b { color: #3d4a63; }
+  .lt-pyramid { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 4px 8px 10px 0; }
+  .lt-row {
+    position: relative; width: var(--w); cursor: pointer; margin-top: -2.5px;
+    animation: ltDrop .5s cubic-bezier(.2,.9,.3,1.15) both; animation-delay: var(--delay);
+  }
+  .lt-row:first-child { margin-top: 0; }
+  @keyframes ltDrop { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: none; } }
+  .lt-band {
+    position: relative; height: 66px; padding: 0 18px; display: flex; align-items: center; gap: 14px;
+    background: var(--c); color: var(--lt-ink); border: 2.5px solid var(--lt-ink);
+    box-shadow: 6px 6px 0 var(--lt-ink); transition: transform .12s ease, box-shadow .12s ease;
+  }
+  .lt-row:hover { z-index: 2; }
+  .lt-row:hover .lt-band { transform: translate(-3px, -3px); box-shadow: 9px 9px 0 var(--lt-ink); }
+  .lt-row.selected { z-index: 3; }
+  .lt-row.selected .lt-band { transform: translate(-4px, -4px); box-shadow: 10px 10px 0 var(--lt-ink); outline: 3px solid var(--lt-ink); outline-offset: 3px; }
+  .lt-row.dragover .lt-band { transform: translate(-4px, -4px) scale(1.02); box-shadow: 10px 10px 0 var(--lt-ink); background-image: repeating-linear-gradient(-45deg, rgba(0,0,0,.12) 0 8px, transparent 8px 16px); }
+  .lt-band-num {
+    font-family: var(--lt-mono); font-size: .78rem; font-weight: 800; letter-spacing: .06em;
+    padding: 2px 7px; background: var(--lt-ink); color: var(--c);
+  }
+  .lt-band-text { flex: 1; min-width: 0; display: flex; }
+  .lt-band-name { font-family: var(--lt-heavy); font-weight: 900; font-size: 1.02rem; text-transform: uppercase; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lt-band-count { font-family: var(--lt-mono); font-size: 2rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+  .lt-band-count.bump { animation: ltBump .5s steps(4, end); }
+  @keyframes ltBump { 0% { transform: scale(1); } 40% { transform: scale(1.5) rotate(-6deg); } 100% { transform: scale(1); } }
+  .lt-row[data-tier="4"] .lt-band, .lt-row[data-tier="4"] .lt-band-count { color: #fff; }
+  .lt-row[data-tier="4"] .lt-band-num { color: var(--lt4); background: #fff; }
+  .lt-band-pct { font-family: var(--lt-mono); font-size: .7rem; font-weight: 700; padding: 1px 5px; border: 2px solid currentColor; opacity: .75; }
+  .lt-axis { position: relative; z-index: 2; display: flex; align-items: center; gap: 0; margin-top: 18px; border: 2.5px solid var(--lt-ink); font-family: var(--lt-mono); font-size: .68rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+  .lt-axis span { padding: 5px 10px; background: var(--lt-ink); color: var(--lt-paper); }
+  .lt-axis .bar { flex: 1; align-self: stretch; padding: 0; display: flex; background: none; }
+  .lt-axis .bar i { flex: 1; border-left: 2.5px solid var(--lt-ink); }
+
+  .lt-panel { margin-top: 22px; padding: 0 !important; overflow: hidden; }
+  .lt-panel-head { display: flex; gap: 16px; align-items: center; padding: 16px 18px; background: var(--c); border-bottom: 2.5px solid var(--lt-ink); color: var(--lt-ink); }
+  .lt-panel.t4 .lt-panel-head { color: #fff; }
+  .lt-badge { flex: none; width: 58px; height: 58px; display: grid; place-items: center; font-family: var(--lt-mono); font-size: 1.6rem; font-weight: 800; background: var(--lt-ink); color: var(--c); }
+  .lt-panel-head h2 { margin: 0; font-family: var(--lt-heavy); font-weight: 900; font-size: 1.45rem; text-transform: uppercase; letter-spacing: -.02em; line-height: 1; color: inherit; }
+  .lt-panel-desc { margin: 6px 0 0; font-size: .9rem; white-space: pre-wrap; opacity: .82; }
+  .lt-panel-body { padding: 16px 18px 18px; }
+  .lt-btn {
+    font-family: var(--lt-mono); font-size: .76rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em;
+    padding: 8px 12px; border-radius: 0; border: 2.5px solid var(--lt-ink); background: #fff; color: var(--lt-ink);
+    box-shadow: 3px 3px 0 var(--lt-ink); cursor: pointer; transition: transform .08s ease, box-shadow .08s ease;
+  }
+  .lt-btn:hover:not(:disabled) { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 var(--lt-ink); }
+  .lt-btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--lt-ink); }
+  .lt-btn:disabled { opacity: .4; cursor: default; }
+  .lt-btn.ink { background: var(--lt-ink); color: var(--lt-paper); }
+  .lt-panel-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 0 0 16px; }
+  .lt-panel-tools input, .lt-edit input, .lt-edit textarea {
+    flex: 1; min-width: 160px; border-radius: 0 !important; border: 2.5px solid var(--lt-ink) !important;
+    background: #fff !important; color: var(--lt-ink) !important; font-size: .9rem; padding: 9px 11px;
+  }
+  .lt-edit { display: none; padding: 16px 18px 0; }
+  .lt-edit input, .lt-edit textarea { width: 100%; margin-bottom: 10px; display: block; }
+  .lt-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .lt-chip {
+    position: relative; display: flex; align-items: stretch; min-width: 0; background: #fff; color: var(--lt-ink);
+    border: 2.5px solid var(--lt-ink); box-shadow: 4px 4px 0 var(--lt-ink); cursor: grab;
+    transition: transform .1s ease, box-shadow .1s ease;
+  }
+  .lt-chip::before { content: ""; flex: none; width: 10px; background: var(--c); border-right: 2.5px solid var(--lt-ink); }
+  .lt-chip:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--lt-ink); }
+  .lt-chip.dragging { opacity: .35; }
+  .lt-chip.flash { animation: ltFlash .9s steps(6, end); }
+  @keyframes ltFlash { 0%, 50% { background: var(--c); } 100% { background: #fff; } }
+  .lt-chip-main { flex: 1; min-width: 0; padding: 9px 10px; cursor: pointer; }
+  .lt-chip-name { font-weight: 800; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lt-chip-meta { font-family: var(--lt-mono); font-size: .7rem; color: var(--lt-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .lt-chip-moves { display: flex; flex-direction: column; border-left: 2.5px solid var(--lt-ink); }
+  .lt-chip-moves button {
+    flex: 1; width: 36px; padding: 0; font-size: .8rem; line-height: 1; border-radius: 0; border: none;
+    background: #fff; color: var(--lt-ink); cursor: pointer;
+  }
+  .lt-chip-moves button + button { border-top: 2.5px solid var(--lt-ink); }
+  .lt-chip-moves button:hover:not(:disabled) { background: var(--lt-ink); color: #fff; }
+  .lt-chip-moves button:disabled { color: rgba(0,0,0,.2); cursor: default; }
+  .lt-chips .empty-state { color: var(--lt-muted); font-family: var(--lt-mono); font-size: .82rem; }
+  .lt-more { margin-top: 16px; text-align: center; }
+  #ltMovesCard { margin-top: 22px; }
+  #ltMovesCard h3 { font-family: var(--lt-heavy); font-weight: 900; text-transform: uppercase; letter-spacing: -.01em; font-size: 1.1rem; margin: 0 0 10px; padding-bottom: 10px; border-bottom: 2.5px solid var(--lt-ink); }
+  .lt-moves-list { display: flex; flex-direction: column; }
+  .lt-move { display: flex; align-items: center; gap: 10px; font-size: .88rem; padding: 8px 0; border-bottom: 1.5px solid rgba(13,13,13,.18); color: var(--lt-ink); }
+  .lt-move:last-child { border-bottom: none; }
+  .lt-move .arrow { flex: none; width: 24px; height: 24px; display: grid; place-items: center; font-size: .72rem; font-weight: 800; border: 2px solid var(--lt-ink); }
+  .lt-move .arrow.up { background: #2fe07a; } .lt-move .arrow.down { background: #fff; }
+  .lt-move .who { font-weight: 800; cursor: pointer; }
+  .lt-move .who:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+  .lt-move .path { font-family: var(--lt-mono); font-size: .76rem; }
+  .lt-move .when { margin-left: auto; color: var(--lt-muted); font-family: var(--lt-mono); font-size: .72rem; white-space: nowrap; }
+  .lt-dot { display: inline-block; width: 11px; height: 11px; background: var(--c); border: 2px solid var(--lt-ink); vertical-align: -1px; }
+  .lt-moves-list .empty-state { color: var(--lt-muted); font-family: var(--lt-mono); font-size: .82rem; }
+
+  .lt-toast {
+    position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 140%); z-index: 150;
+    display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; max-width: calc(100vw - 32px);
+    background: var(--c); color: var(--lt-ink); border: 2.5px solid var(--lt-ink); box-shadow: 6px 6px 0 var(--lt-ink);
+    font-family: var(--lt-mono); font-size: .82rem; font-weight: 800; text-transform: uppercase; letter-spacing: .02em;
+    transition: transform .22s cubic-bezier(.2,.9,.3,1.2); pointer-events: none;
+  }
+  .lt-toast.show { transform: translate(-50%, 0); pointer-events: auto; }
+  .lt-toast.t4 { color: #fff; }
+  .lt-dock {
+    position: fixed; top: 12px; left: 50%; transform: translate(-50%, -160%); z-index: 160;
+    display: flex; gap: 0; max-width: calc(100vw - 24px);
+    background: var(--lt-ink); border: 2.5px solid var(--lt-ink); box-shadow: 6px 6px 0 rgba(0,0,0,.6);
+    transition: transform .22s cubic-bezier(.2,.9,.3,1.2);
+  }
+  .lt-dock.show { transform: translate(-50%, 0); }
+  .lt-dock-slot {
+    min-width: 104px; padding: 9px 12px; background: var(--c); color: var(--lt-ink); border-right: 2.5px solid var(--lt-ink);
+    font-family: var(--lt-mono); font-size: .68rem; font-weight: 700; text-transform: uppercase; line-height: 1.25;
+    transition: transform .1s ease;
+  }
+  .lt-dock-slot:last-child { border-right: none; }
+  .lt-dock-slot b { display: block; font-size: 1rem; }
+  .lt-dock-slot[data-tier="4"] { color: #fff; }
+  .lt-dock-slot.dragover { transform: translateY(6px); background-image: repeating-linear-gradient(-45deg, rgba(0,0,0,.15) 0 6px, transparent 6px 12px); }
+  .lt-dock-slot.current { filter: grayscale(1) brightness(.6); }
+
+  /* Small tier picker used on the client card and the Dialer panel (dark UI) */
+  .lt-picker { display: inline-flex; gap: 0; border: 2px solid rgba(255,255,255,.35); }
+  .lt-picker button {
+    padding: 3px 9px; font-family: var(--lt-mono); font-size: .74rem; font-weight: 800; border-radius: 0;
+    background: transparent; color: var(--text-secondary); border: none; border-right: 2px solid rgba(255,255,255,.2);
+  }
+  .lt-picker button:last-child { border-right: none; }
+  .lt-picker button:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .lt-picker button.active { background: var(--c); color: var(--lt-ink); }
+  .lt-picker button.active[data-tier="4"] { color: #fff; }
+  .lt-picker-name { font-family: var(--lt-mono); font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); margin-left: 8px; }
+  .lt-mini {
+    display: inline-block; font-family: var(--lt-mono); font-size: .64rem; font-weight: 800; padding: 1px 5px; margin-right: 7px;
+    vertical-align: 2px; color: var(--lt-ink); background: var(--c); box-shadow: 2px 2px 0 rgba(0,0,0,.7);
+  }
+  .lt-mini.t4 { color: #fff; }
+  @media (max-width: 640px) {
+    .lt-stage { padding: 16px 14px 20px; }
+    .lt-head h2 { font-size: 1.7rem; }
+    .lt-stats { width: 100%; }
+    .lt-stat { flex: 1; min-width: 0; padding: 6px 8px; }
+    .lt-stat b { font-size: 1.15rem; }
+    .lt-stat span { font-size: .56rem; letter-spacing: .06em; }
+    .lt-band { height: 56px; padding: 0 10px; gap: 8px; box-shadow: 4px 4px 0 var(--lt-ink); }
+    .lt-band-num { display: none; }
+    .lt-band-name { font-size: .74rem; }
+    .lt-band-count { font-size: 1.4rem; }
+    .lt-band-pct { display: none; }
+    .lt-chips { grid-template-columns: 1fr; }
+    .lt-panel-head { padding: 14px; gap: 12px; flex-wrap: wrap; }
+    .lt-badge { width: 46px; height: 46px; font-size: 1.3rem; }
+    .lt-panel-head h2 { font-size: 1.2rem; }
+    .lt-panel-body { padding: 14px; }
+    .lt-drag-hint { display: none; }
+    .lt-move { flex-wrap: wrap; row-gap: 2px; }
+    .lt-move .when { margin-left: 34px; width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lt-row, .lt-band-count.bump, .lt-chip.flash { animation: none !important; }
+  }
+
   /* ===================== Transactions Chessboard (build order #175) ===================== */
   .chess-glyph, .chess-piece-glyph, .chess-piece-big, .chess-pawn {
     font-family: "Segoe UI Symbol", "DejaVu Sans", "Noto Sans Symbols 2", "Arial Unicode MS", serif;
@@ -1949,6 +2143,56 @@
     <button id="crmTabCalendarBtn">Calendar</button>
     <button id="crmTabListsBtn">Contact Lists</button>
     <button id="crmTabSkiptraceBtn">📂 Last Skiptraced</button>
+    <button id="crmTabTiersBtn">🔥 Lead Tiers</button>
+  </div>
+
+  <div id="crmTiersView" style="display:none">
+    <div class="card lt-paper lt-stage" id="ltStage">
+      <canvas id="ltCanvas"></canvas>
+      <div class="lt-head">
+        <div>
+          <div class="lt-kicker">Pipeline · 5 tiers</div>
+          <h2>Lead Tiers</h2>
+          <p class="sub">Hot at the top, cold at the base. Click a tier to see who's in it, then move people up or down with ▲▼<span class="lt-drag-hint"> (or drag a name onto a tier)</span>.</p>
+        </div>
+        <div class="lt-stats" id="ltStats"></div>
+      </div>
+      <div class="lt-pyramid" id="ltPyramid"><div class="empty-state">Loading…</div></div>
+      <div class="lt-axis"><span>Hot</span><span class="bar"><i style="background:var(--lt1)"></i><i style="background:var(--lt2)"></i><i style="background:var(--lt3)"></i><i style="background:var(--lt4)"></i><i style="background:var(--lt5)"></i></span><span>Cold</span></div>
+    </div>
+
+    <div class="card lt-paper lt-panel" id="ltPanel" style="display:none">
+      <div class="lt-panel-head">
+        <div class="lt-badge" id="ltPanelBadge">1</div>
+        <div style="flex:1; min-width:0">
+          <h2 id="ltPanelName"></h2>
+          <p class="lt-panel-desc" id="ltPanelDesc"></p>
+        </div>
+        <button class="lt-btn" type="button" id="ltEditBtn">Edit tier</button>
+      </div>
+      <div class="lt-edit" id="ltEditBox">
+        <input type="text" id="ltEditName" maxlength="60" placeholder="Tier name">
+        <textarea id="ltEditDesc" rows="3" maxlength="600" placeholder="What does this tier mean?"></textarea>
+        <div class="row" style="margin-top:0">
+          <button class="lt-btn ink" type="button" id="ltEditSaveBtn">Save</button>
+          <button class="lt-btn" type="button" id="ltEditCancelBtn">Cancel</button>
+        </div>
+        <div class="error-box" id="ltEditError" style="display:none"></div>
+      </div>
+      <div class="lt-panel-body">
+        <div class="lt-panel-tools">
+          <input type="text" id="ltSearch" placeholder="Search this tier…">
+          <button class="lt-btn ink" type="button" id="ltDialBtn">📞 Dial this tier</button>
+        </div>
+        <div class="lt-chips" id="ltChips"></div>
+        <div class="lt-more" id="ltMore"></div>
+      </div>
+    </div>
+
+    <div class="card lt-paper" id="ltMovesCard">
+      <h3>Recent moves</h3>
+      <div class="lt-moves-list" id="ltMoves"></div>
+    </div>
   </div>
 
   <div id="crmSkiptraceView" style="display:none">
@@ -2142,6 +2386,7 @@
         <div class="contact-line"><span class="lbl">Contact</span><span id="dciContact">—</span></div>
         <div class="contact-line"><span class="lbl">Address</span><span id="dciAddress">—</span></div>
         <div class="contact-line"><span class="lbl">Last called (Miami Time)</span><span id="dciLastCalled">—</span> <a href="#" class="call-history-link" id="dciCallHistoryLink">Call History</a></div>
+        <div class="contact-line"><span class="lbl">Lead tier</span><span class="lt-picker" id="dciTierPicker"></span><span class="lt-picker-name" id="dciTierName"></span></div>
         <div id="dciFollowup" class="dialer-client-info-followup"></div>
         <div class="row" style="gap:8px; margin-top:6px">
           <button type="button" class="ghost small" id="dciFreqToggleBtn">✏️ Change follow-up schedule</button>
@@ -2918,6 +3163,7 @@
     </div>
     <div id="cdLookupMsg" style="display:none; margin-top:4px; font-size:.85em; color:var(--text-secondary)"></div>
     <div class="contact-line"><span class="lbl">Last called (Miami Time)</span><span id="cdLastCalled">—</span> <a href="#" class="call-history-link" id="cdCallHistoryLink">Call History</a></div>
+    <div class="contact-line"><span class="lbl">Lead tier</span><span class="lt-picker" id="cdTierPicker"></span><span class="lt-picker-name" id="cdTierName"></span></div>
 
     <div class="row">
       <button class="small" id="cdCallBtn" title="Call this client (counts toward today's calls)">📞 Call</button>
@@ -5894,7 +6140,7 @@ const crmTabSkiptraceBtn = document.getElementById('crmTabSkiptraceBtn');
 const crmSkiptraceView = document.getElementById('crmSkiptraceView');
 
 function showCrmTab(btn, view) {
-  for (const [b, v] of [[crmTabClientsBtn, crmClientsView], [crmTabCalendarBtn, crmCalendarView], [crmTabListsBtn, crmListsView], [crmTabSkiptraceBtn, crmSkiptraceView]]) {
+  for (const [b, v] of [[crmTabClientsBtn, crmClientsView], [crmTabCalendarBtn, crmCalendarView], [crmTabListsBtn, crmListsView], [crmTabSkiptraceBtn, crmSkiptraceView], [crmTabTiersBtn, crmTiersView]]) {
     b.classList.toggle('active', b === btn);
     v.style.display = v === view ? 'block' : 'none';
   }
@@ -5903,6 +6149,500 @@ crmTabClientsBtn.addEventListener('click', () => { showCrmTab(crmTabClientsBtn, 
 crmTabCalendarBtn.addEventListener('click', () => { showCrmTab(crmTabCalendarBtn, crmCalendarView); renderCalendar(); refreshMeetingProvidersStatus(); });
 crmTabListsBtn.addEventListener('click', () => { showCrmTab(crmTabListsBtn, crmListsView); loadContactLists(); });
 crmTabSkiptraceBtn.addEventListener('click', () => openSkiptraceFolder());
+
+/* ===================== Lead Tiers (build order #234) =====================
+   Every client sits in one tier: 1 = active listing ... 5 = cold (everyone
+   not placed higher). Shown as a glowing pyramid, hot at the top and cold at
+   the base. Moving someone records the move (never a note). */
+const crmTabTiersBtn = document.getElementById('crmTabTiersBtn');
+const crmTiersView = document.getElementById('crmTiersView');
+const LT_HEX = { 1: '#ffe600', 2: '#ff6b1a', 3: '#ff3d8b', 4: '#8c6bff', 5: '#2ec4ff' };
+const LT_DEFAULT_NAMES = { 1: 'Active Listing', 2: 'Appointment Done', 3: 'Warm Lead', 4: 'Someday Seller', 5: 'Cold Lead' };
+let ltTiers = [1, 2, 3, 4, 5].map(t => ({ tier: t, name: LT_DEFAULT_NAMES[t], description: '' }));
+let ltTiersLoaded = null;
+let ltStats = { moved_up_30d: 0, moved_down_30d: 0, recent_moves: [] };
+let ltSelected = 1;
+let ltShowAll = false;
+let ltBuilt = false;
+let ltToastTimer = null;
+let ltSkewMs = 0;   // browser clock minus Miami time, so "5 min ago" is right on any PC
+
+function ltVars(t) {
+  return `--c:var(--lt${t})`;
+}
+function clientTier(c) {
+  const t = c && c.lead_tier ? Number(c.lead_tier) : 5;
+  return t >= 1 && t <= 5 ? t : 5;
+}
+function ltTierInfo(t) {
+  return ltTiers.find(x => x.tier === t) || { tier: t, name: LT_DEFAULT_NAMES[t] || `Tier ${t}`, description: '' };
+}
+function ltMiniBadge(c) {
+  const t = clientTier(c);
+  if (t === 5) return '';
+  return `<span class="lt-mini t${t}" style="${ltVars(t)}" title="Tier ${t} — ${escapeHtml(ltTierInfo(t).name)}">T${t}</span>`;
+}
+function ltWhen(iso) {
+  if (!iso) return '';
+  const d = new Date(String(iso).replace(' ', 'T'));
+  if (isNaN(d)) return '';
+  const mins = Math.max(0, Math.round((Date.now() - ltSkewMs - d.getTime()) / 60000));
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs} hr${hrs === 1 ? '' : 's'} ago`;
+  const days = Math.round(hrs / 24);
+  if (days < 7) return `${days} day${days === 1 ? '' : 's'} ago`;
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+}
+
+async function ltLoadTierInfo() {
+  const res = await fetch('/api/crm/lead_tiers');
+  const d = await res.json();
+  if (!res.ok || !d || !Array.isArray(d.tiers)) throw new Error((d && d.error) || `HTTP ${res.status}`);
+  ltTiers = d.tiers;
+  ltStats = d;
+  if (d.now) {
+    const miamiNow = new Date(d.now).getTime();
+    if (!isNaN(miamiNow)) ltSkewMs = Date.now() - miamiNow;
+  }
+  return d;
+}
+function ltEnsureTiers() {
+  if (!ltTiersLoaded) ltTiersLoaded = ltLoadTierInfo().catch(() => { ltTiersLoaded = null; });
+  return ltTiersLoaded;
+}
+
+function ltCounts() {
+  const counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  for (const c of allClients) counts[clientTier(c)]++;
+  return counts;
+}
+
+function ltWidths() {
+  return window.matchMedia('(max-width: 640px)').matches ? [58, 68.5, 79, 89.5, 100] : [44, 58, 72, 86, 100];
+}
+
+function ltBuildPyramid() {
+  const pyr = document.getElementById('ltPyramid');
+  const widths = ltWidths();
+  let html = '';
+  for (let t = 1; t <= 5; t++) {
+    html += `<div class="lt-row" data-tier="${t}" role="button" tabindex="0"
+        style="--w:${widths[t - 1]}%;--delay:${(t - 1) * 0.07}s;${ltVars(t)}">
+      <div class="lt-band">
+        <span class="lt-band-num">0${t}</span>
+        <span class="lt-band-text"><span class="lt-band-name"></span></span>
+        <span class="lt-band-pct"></span>
+        <span class="lt-band-count">0</span>
+      </div>
+    </div>`;
+  }
+  pyr.innerHTML = html;
+  pyr.querySelectorAll('.lt-row').forEach(row => {
+    const t = Number(row.dataset.tier);
+    row.addEventListener('click', () => ltSelectTier(t, true));
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ltSelectTier(t, true); } });
+    row.addEventListener('dragover', (e) => { e.preventDefault(); row.classList.add('dragover'); });
+    row.addEventListener('dragleave', () => row.classList.remove('dragover'));
+    row.addEventListener('drop', (e) => {
+      e.preventDefault();
+      row.classList.remove('dragover');
+      const id = Number(e.dataTransfer.getData('text/plain'));
+      if (id) ltMove(id, t);
+    });
+  });
+  ltBuilt = true;
+}
+
+function ltRenderPyramid() {
+  if (!ltBuilt) ltBuildPyramid();
+  const counts = ltCounts();
+  document.querySelectorAll('#ltPyramid .lt-row').forEach(row => {
+    const t = Number(row.dataset.tier);
+    const info = ltTierInfo(t);
+    row.classList.toggle('selected', t === ltSelected);
+    row.title = `Tier ${t} — ${info.name}${info.description ? '\n' + info.description : ''}`;
+    row.querySelector('.lt-band-name').textContent = info.name;
+    row.querySelector('.lt-band-pct').textContent = allClients.length ? `${Math.round(counts[t] / allClients.length * 100)}%` : '';
+    const countEl = row.querySelector('.lt-band-count');
+    const next = String(counts[t]);
+    if (countEl.textContent !== next) {
+      const changed = countEl.dataset.ready === '1';
+      countEl.textContent = next;
+      countEl.dataset.ready = '1';
+      if (changed) { countEl.classList.remove('bump'); void countEl.offsetWidth; countEl.classList.add('bump'); }
+    }
+  });
+  const warm = counts[1] + counts[2] + counts[3];
+  document.getElementById('ltStats').innerHTML = `
+    <div class="lt-stat"><b>${allClients.length}</b><span>Leads</span></div>
+    <div class="lt-stat hot"><b>${warm}</b><span>Tiers 1–3</span></div>
+    <div class="lt-stat up" title="Moves up a tier in the last 30 days"><b>▲${ltStats.moved_up_30d || 0}</b><span>Up 30d</span></div>
+    <div class="lt-stat down" title="Moves down a tier in the last 30 days"><b>▼${ltStats.moved_down_30d || 0}</b><span>Down 30d</span></div>`;
+}
+
+function ltSelectTier(t, scroll) {
+  if (t !== ltSelected) { ltShowAll = false; document.getElementById('ltSearch').value = ''; }
+  ltSelected = t;
+  document.getElementById('ltEditBox').style.display = 'none';
+  ltRenderPyramid();
+  ltRenderPanel();
+  if (scroll) {
+    const panel = document.getElementById('ltPanel');
+    const r = panel.getBoundingClientRect();
+    if (r.top > window.innerHeight - 120) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function ltPanelClients() {
+  const q = document.getElementById('ltSearch').value.trim().toLowerCase();
+  const qDigits = q.replace(/\D/g, '');
+  let list = allClients.filter(c => clientTier(c) === ltSelected);
+  if (q) {
+    list = list.filter(c =>
+      (c.name || '').toLowerCase().includes(q) || (c.address || '').toLowerCase().includes(q) ||
+      (qDigits.length >= 3 && (c.phone || '').replace(/\D/g, '').includes(qDigits)));
+  }
+  if (ltSelected === 5) {
+    list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  } else {
+    list.sort((a, b) => String(b.lead_tier_changed_at || '').localeCompare(String(a.lead_tier_changed_at || '')) || (a.name || '').localeCompare(b.name || ''));
+  }
+  return list;
+}
+
+function ltRenderPanel(flashId) {
+  const t = ltSelected;
+  const info = ltTierInfo(t);
+  const panel = document.getElementById('ltPanel');
+  panel.style.cssText = ltVars(t);
+  panel.classList.toggle('t4', t === 4);
+  panel.style.display = 'block';
+  document.getElementById('ltPanelBadge').textContent = t;
+  document.getElementById('ltPanelName').textContent = info.name;
+  document.getElementById('ltPanelDesc').textContent = info.description || '';
+  const list = ltPanelClients();
+  const withPhones = list.filter(c => normalizePhone(c.phone)).length;
+  const dialBtn = document.getElementById('ltDialBtn');
+  dialBtn.textContent = `📞 Dial this tier (${withPhones})`;
+  dialBtn.disabled = withPhones === 0;
+  const chipsEl = document.getElementById('ltChips');
+  const limit = ltShowAll ? list.length : 60;
+  if (!list.length) {
+    chipsEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1">${document.getElementById('ltSearch').value.trim() ? 'Nobody in this tier matches your search.' : (t === 5 ? 'No cold leads — everyone has been placed higher.' : 'Nobody in this tier yet. Move someone up from a lower tier, or set their tier on their client card.')}</div>`;
+  } else {
+    chipsEl.innerHTML = list.slice(0, limit).map(c => {
+      const since = t !== 5 && c.lead_tier_changed_at ? `since ${ltWhen(c.lead_tier_changed_at)}` : '';
+      const meta = [c.phone || 'No phone', since || (c.last_called_at ? 'called ' + ltWhen(c.last_called_at) : '')].filter(Boolean).join(' · ');
+      return `<div class="lt-chip" draggable="true" data-id="${c.id}">
+        <div class="lt-chip-main" title="Open client card">
+          <div class="lt-chip-name">${escapeHtml(c.name)}</div>
+          <div class="lt-chip-meta">${escapeHtml(meta)}</div>
+        </div>
+        <div class="lt-chip-moves">
+          <button type="button" data-move="up" ${t === 1 ? 'disabled' : ''} title="${t === 1 ? 'Already at the top' : `Move up to Tier ${t - 1} — ${escapeHtml(ltTierInfo(t - 1).name)}`}">▲</button>
+          <button type="button" data-move="down" ${t === 5 ? 'disabled' : ''} title="${t === 5 ? 'Already at the base' : `Move down to Tier ${t + 1} — ${escapeHtml(ltTierInfo(t + 1).name)}`}">▼</button>
+        </div>
+      </div>`;
+    }).join('');
+    chipsEl.querySelectorAll('.lt-chip').forEach(chip => {
+      const id = Number(chip.dataset.id);
+      chip.querySelector('.lt-chip-main').addEventListener('click', () => openClientDetail(id));
+      chip.querySelector('[data-move="up"]').addEventListener('click', (e) => { e.stopPropagation(); ltMove(id, t - 1); });
+      chip.querySelector('[data-move="down"]').addEventListener('click', (e) => { e.stopPropagation(); ltMove(id, t + 1); });
+      chip.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', String(id)); e.dataTransfer.effectAllowed = 'move'; chip.classList.add('dragging'); ltShowDock(t); });
+      chip.addEventListener('dragend', () => { chip.classList.remove('dragging'); ltHideDock(); });
+      if (flashId && Number(flashId) === id) chip.classList.add('flash');
+    });
+  }
+  const more = document.getElementById('ltMore');
+  more.innerHTML = list.length > limit ? `<button class="lt-btn" type="button">Show all ${list.length}</button>` : '';
+  if (list.length > limit) more.querySelector('button').addEventListener('click', () => { ltShowAll = true; ltRenderPanel(); });
+}
+
+// While a name is being dragged, a bar of the five tiers drops in at the top
+// of the screen, so there's always somewhere to drop even when the pyramid
+// has scrolled out of view.
+function ltShowDock(fromTier) {
+  let dock = document.getElementById('ltDock');
+  if (!dock) {
+    dock = document.createElement('div');
+    dock.id = 'ltDock';
+    dock.className = 'lt-dock';
+    document.body.appendChild(dock);
+  }
+  dock.innerHTML = [1, 2, 3, 4, 5].map(n =>
+    `<div class="lt-dock-slot${n === fromTier ? ' current' : ''}" data-tier="${n}" style="${ltVars(n)}"><b>T${n}</b>${escapeHtml(ltTierInfo(n).name)}</div>`
+  ).join('');
+  dock.querySelectorAll('.lt-dock-slot').forEach(slot => {
+    const n = Number(slot.dataset.tier);
+    slot.addEventListener('dragover', (e) => { e.preventDefault(); slot.classList.add('dragover'); });
+    slot.addEventListener('dragleave', () => slot.classList.remove('dragover'));
+    slot.addEventListener('drop', (e) => {
+      e.preventDefault();
+      ltHideDock();
+      const id = Number(e.dataTransfer.getData('text/plain'));
+      if (id) ltMove(id, n);
+    });
+  });
+  requestAnimationFrame(() => dock.classList.add('show'));
+}
+function ltHideDock() {
+  const dock = document.getElementById('ltDock');
+  if (dock) dock.classList.remove('show');
+}
+
+function ltRenderMoves() {
+  const el = document.getElementById('ltMoves');
+  const moves = ltStats.recent_moves || [];
+  if (!moves.length) {
+    el.innerHTML = '<div class="empty-state">No moves yet. When you move someone between tiers it shows up here.</div>';
+    return;
+  }
+  el.innerHTML = moves.map(m => {
+    const up = m.to_tier < m.from_tier;
+    return `<div class="lt-move">
+      <span class="arrow ${up ? 'up' : 'down'}">${up ? '▲' : '▼'}</span>
+      <span class="who" data-id="${m.client_id || ''}">${escapeHtml(m.client_name || 'Deleted client')}</span>
+      <span class="path"><span class="lt-dot" style="${ltVars(m.from_tier)}"></span> T${m.from_tier} → <span class="lt-dot" style="${ltVars(m.to_tier)}"></span> T${m.to_tier} · ${escapeHtml(ltTierInfo(m.to_tier).name)}</span>
+      <span class="when">${escapeHtml(ltWhen(m.moved_at))}</span>
+    </div>`;
+  }).join('');
+  el.querySelectorAll('.who[data-id]').forEach(w => {
+    if (w.dataset.id) w.addEventListener('click', () => openClientDetail(Number(w.dataset.id)));
+  });
+}
+
+function ltToast(message, tier, undo) {
+  let el = document.getElementById('ltToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'ltToast';
+    el.className = 'lt-toast';
+    document.body.appendChild(el);
+  }
+  el.style.cssText = ltVars(tier);
+  el.classList.toggle('t4', tier === 4);
+  el.innerHTML = `<span>${escapeHtml(message)}</span>${undo ? '<button class="lt-btn" type="button">↩ Undo</button>' : ''}`;
+  if (undo) el.querySelector('button').addEventListener('click', () => { el.classList.remove('show'); undo(); });
+  el.classList.add('show');
+  clearTimeout(ltToastTimer);
+  ltToastTimer = setTimeout(() => el.classList.remove('show'), 6500);
+}
+
+// Moves one client to a tier, from anywhere (the pyramid, the client card,
+// the Dialer). Returns the updated client, or null if it didn't save.
+async function ltMove(clientId, toTier, opts = {}) {
+  clientId = Number(clientId);
+  if (toTier < 1 || toTier > 5) return null;
+  const before = allClients.find(c => Number(c.id) === clientId);
+  const fromTier = opts.fromTier || clientTier(before);
+  let updated;
+  try {
+    const res = await fetch(`/api/crm/clients/${clientId}/lead_tier`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tier: toTier, undo: !!opts.undo }),
+    });
+    updated = await res.json().catch(() => null);
+    if (!res.ok || !updated || updated.error) throw new Error((updated && updated.error) || `server answered ${res.status}`);
+  } catch (e) {
+    alert(`Couldn't change the tier — ${e.message || 'something went wrong'}. Nothing was changed.`);
+    return null;
+  }
+  const idx = allClients.findIndex(c => Number(c.id) === clientId);
+  if (idx >= 0) allClients[idx] = { ...allClients[idx], lead_tier: updated.lead_tier, lead_tier_changed_at: updated.lead_tier_changed_at };
+  else allClients.push(updated);
+  await ltEnsureTiers();
+  const info = ltTierInfo(toTier);
+  if (!opts.undo && fromTier !== toTier) {
+    const up = toTier < fromTier;
+    ltToast(`${up ? '▲' : '▼'} ${updated.name} moved ${up ? 'up' : 'down'} to Tier ${toTier} · ${info.name}`, toTier,
+      () => ltMove(clientId, fromTier, { undo: true, fromTier: toTier }));
+  } else if (opts.undo) {
+    ltToast(`↩ ${updated.name} is back in Tier ${toTier} · ${info.name}`, toTier, null);
+  }
+  if (crmTiersView.style.display !== 'none') {
+    ltRenderPyramid();
+    ltRenderPanel(clientId);
+    if (!opts.undo && toTier < fromTier) ltBurst(toTier);
+  }
+  // Refresh the up/down counts and the recent-moves list in the background.
+  ltLoadTierInfo().then(() => {
+    if (crmTiersView.style.display !== 'none') { ltRenderPyramid(); ltRenderMoves(); }
+  }).catch(() => {});
+  if (crmClientsView.style.display !== 'none') renderClientList(filterClients(clientSearchInput.value));
+  return updated;
+}
+
+// The five T1-T5 buttons on the client card and in the Dialer panel.
+function renderTierPicker(el, nameEl, client) {
+  const t = clientTier(client);
+  el.innerHTML = [1, 2, 3, 4, 5].map(n =>
+    `<button type="button" data-tier="${n}" class="${n === t ? 'active' : ''}" style="${ltVars(n)}" title="Tier ${n} — ${escapeHtml(ltTierInfo(n).name)}">T${n}</button>`
+  ).join('');
+  nameEl.textContent = ltTierInfo(t).name;
+  el.querySelectorAll('button').forEach(b => b.addEventListener('click', async () => {
+    const n = Number(b.dataset.tier);
+    if (n === clientTier(client)) return;
+    const updated = await ltMove(client.id, n, { fromTier: clientTier(client) });
+    if (updated) {
+      client.lead_tier = updated.lead_tier;
+      client.lead_tier_changed_at = updated.lead_tier_changed_at;
+      renderTierPicker(el, nameEl, client);
+    }
+  }));
+  if (!ltTiersLoaded) ltEnsureTiers().then(() => { nameEl.textContent = ltTierInfo(clientTier(client)).name; });
+}
+
+async function openLeadTiers() {
+  showCrmTab(crmTabTiersBtn, crmTiersView);
+  ltStartParticles();
+  try {
+    const [clientsRes] = await Promise.all([fetch('/api/crm/clients'), (ltTiersLoaded = ltLoadTierInfo())]);
+    const list = await clientsRes.json();
+    if (!clientsRes.ok || !Array.isArray(list)) throw new Error((list && list.error) || `server answered ${clientsRes.status}`);
+    allClients = list;
+  } catch (e) {
+    ltTiersLoaded = null;
+    document.getElementById('ltPyramid').innerHTML = `<div class="empty-state">Couldn't load your leads — ${escapeHtml(e.message || 'try again')}. <a href="#" id="ltRetry">Try again</a></div>`;
+    ltBuilt = false;
+    document.getElementById('ltRetry').addEventListener('click', (ev) => { ev.preventDefault(); openLeadTiers(); });
+    return;
+  }
+  if (!ltBuilt || !document.querySelector('#ltPyramid .lt-row')) { ltBuilt = false; }
+  ltRenderPyramid();
+  ltRenderPanel();
+  ltRenderMoves();
+}
+crmTabTiersBtn.addEventListener('click', openLeadTiers);
+document.getElementById('ltSearch').addEventListener('input', () => ltRenderPanel());
+window.addEventListener('resize', () => {
+  if (!ltBuilt || crmTiersView.style.display === 'none') return;
+  const widths = ltWidths();
+  document.querySelectorAll('#ltPyramid .lt-row').forEach(row => {
+    row.style.setProperty('--w', widths[Number(row.dataset.tier) - 1] + '%');
+  });
+});
+
+document.getElementById('ltEditBtn').addEventListener('click', () => {
+  const info = ltTierInfo(ltSelected);
+  document.getElementById('ltEditName').value = info.name;
+  document.getElementById('ltEditDesc').value = info.description || '';
+  document.getElementById('ltEditError').style.display = 'none';
+  document.getElementById('ltEditBox').style.display = 'block';
+  document.getElementById('ltEditName').focus();
+});
+document.getElementById('ltEditCancelBtn').addEventListener('click', () => { document.getElementById('ltEditBox').style.display = 'none'; });
+document.getElementById('ltEditSaveBtn').addEventListener('click', async () => {
+  const err = document.getElementById('ltEditError');
+  const btn = document.getElementById('ltEditSaveBtn');
+  err.style.display = 'none';
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/api/crm/lead_tiers/${ltSelected}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: document.getElementById('ltEditName').value, description: document.getElementById('ltEditDesc').value }),
+    });
+    const d = await res.json().catch(() => null);
+    if (!res.ok || !d || d.error) throw new Error((d && d.error) || `server answered ${res.status}`);
+    const i = ltTiers.findIndex(x => x.tier === d.tier);
+    if (i >= 0) ltTiers[i] = { ...ltTiers[i], name: d.name, description: d.description };
+    document.getElementById('ltEditBox').style.display = 'none';
+    ltRenderPyramid();
+    ltRenderPanel();
+    ltRenderMoves();
+  } catch (e) {
+    err.textContent = `Couldn't save — ${e.message || 'something went wrong'}.`;
+    err.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('ltDialBtn').addEventListener('click', () => {
+  const t = ltSelected;
+  const list = ltPanelClients().filter(c => normalizePhone(c.phone));
+  if (!list.length) return;
+  const name = ltTierInfo(t).name;
+  showTopTabByKey('dialer');
+  setDialerSourceActive(null);
+  loadDialerList(list.map(c => ({
+    name: c.name, phone: c.phone, clientId: c.id,
+    meta: [`Tier ${t} · ${name}`, c.address, followupLabel(c)].filter(Boolean).join(' · '),
+  })));
+});
+
+/* A pop of flat square confetti, in the new tier's color, when someone moves
+   up. Runs only while there's confetti to draw. */
+const ltCanvas = document.getElementById('ltCanvas');
+const ltStage = document.getElementById('ltStage');
+let ltParts = [];
+let ltAnim = null;
+const ltReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function ltRowRect(t) {
+  const band = document.querySelector(`#ltPyramid .lt-row[data-tier="${t}"] .lt-band`);
+  if (!band) return null;
+  const s = ltStage.getBoundingClientRect();
+  const r = band.getBoundingClientRect();
+  return { x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height };
+}
+function ltBurst(t) {
+  if (ltReduced) return;
+  const r = ltRowRect(t);
+  if (!r) return;
+  const colors = [LT_HEX[t], LT_HEX[t], '#0d0d0d', '#ffffff'];
+  for (let i = 0; i < 60; i++) {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.3;
+    const sp = 3 + Math.random() * 6;
+    ltParts.push({
+      x: r.x + r.w * (0.25 + Math.random() * 0.5), y: r.y + r.h / 2,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 0.32, life: 1, decay: 0.011 + Math.random() * 0.01,
+      size: 5 + Math.random() * 7, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.35,
+      color: colors[Math.floor(Math.random() * colors.length)],
+    });
+  }
+  ltStartParticles();
+}
+function ltStartParticles() {
+  if (ltReduced || ltAnim || !ltParts.length) return;
+  const ctx = ltCanvas.getContext('2d');
+  let last = performance.now();
+  const step = (now) => {
+    const W = ltStage.clientWidth, H = ltStage.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    if (ltCanvas.width !== Math.round(W * dpr) || ltCanvas.height !== Math.round(H * dpr)) {
+      ltCanvas.width = Math.round(W * dpr);
+      ltCanvas.height = Math.round(H * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    if (crmTiersView.style.display === 'none' || !ltStage.offsetParent) ltParts = [];
+    const dt = Math.min(3, (now - last) / 16.7);
+    last = now;
+    ltParts = ltParts.filter(p => p.life > 0 && p.y < H + 20);
+    for (const p of ltParts) {
+      p.vy += p.g * dt;
+      p.vx *= 0.99;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rot += p.vr * dt;
+      p.life -= p.decay * dt;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      ctx.strokeStyle = '#0d0d0d';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+      ctx.strokeRect(-p.size / 2, -p.size / 2, p.size, p.size);
+      ctx.restore();
+    }
+    if (ltParts.length) ltAnim = requestAnimationFrame(step);
+    else { ctx.clearRect(0, 0, W, H); ltAnim = null; }
+  };
+  ltAnim = requestAnimationFrame(step);
+}
 
 /* ===================== Last Skiptraced clients (build order #182) =====================
    Every Owner Lookup result row, pushed up from desktop as it's found (see
@@ -6173,7 +6913,7 @@ function renderClientList(clients) {
     const pillClass = c.followup_status || '';
     div.innerHTML = `
       <div>
-        <div class="name">${escapeHtml(c.name)}</div>
+        <div class="name">${ltMiniBadge(c)}${escapeHtml(c.name)}</div>
         <div class="meta">${escapeHtml(c.phone || 'No phone')}${c.address ? ' · ' + escapeHtml(c.address) : ''}</div>
         <div class="meta">Last called: ${escapeHtml(formatLastCalled(c.last_called_at))}</div>
       </div>
@@ -6874,6 +7614,7 @@ async function openClientDetail(id) {
   document.getElementById('cdLookupRow').style.display = buildZillowUrl(cdLookupAddress) ? 'flex' : 'none';
   document.getElementById('cdLookupMsg').style.display = 'none';
   document.getElementById('cdLastCalled').textContent = formatLastCalled(c.last_called_at);
+  renderTierPicker(document.getElementById('cdTierPicker'), document.getElementById('cdTierName'), c);
   cdCallClient = { id: c.id, name: c.name, phone: c.phone };
   document.getElementById('cdCallBtn').style.display = normalizePhone(c.phone) ? '' : 'none';
   document.getElementById('cdCallMsg').style.display = 'none';
@@ -9578,6 +10319,7 @@ async function updateDialerClientInfo(entry) {
   document.getElementById('dciContact').textContent = c.contact_info || '—';
   document.getElementById('dciAddress').textContent = c.address || '—';
   document.getElementById('dciLastCalled').textContent = formatLastCalled(c.last_called_at);
+  renderTierPicker(document.getElementById('dciTierPicker'), document.getElementById('dciTierName'), c);
 
   const followupEl = document.getElementById('dciFollowup');
   followupEl.innerHTML = (c.frequency_label || (c.list_followups && c.list_followups.length))

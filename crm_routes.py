@@ -191,6 +191,32 @@ def crm_mark_low_importance(client_id):
     return jsonify(client)
 
 
+@crm_bp.route("/api/crm/lead_tiers", methods=["GET"])
+def crm_lead_tiers():
+    return jsonify(crm.get_lead_tiers())
+
+
+@crm_bp.route("/api/crm/lead_tiers/<int:tier>", methods=["PUT"])
+def crm_lead_tier_text(tier):
+    data = request.get_json(silent=True) or {}
+    try:
+        return jsonify(crm.set_lead_tier_text(tier, data.get("name"), data.get("description")))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@crm_bp.route("/api/crm/clients/<int:client_id>/lead_tier", methods=["PUT"])
+def crm_client_lead_tier(client_id):
+    data = request.get_json(silent=True) or {}
+    try:
+        client = crm.set_client_lead_tier(client_id, data.get("tier"), bool(data.get("undo")))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    if not client:
+        abort(404)
+    return jsonify(client)
+
+
 @crm_bp.route("/api/crm/clients/<int:client_id>/call_history", methods=["GET"])
 def crm_call_history(client_id):
     if not crm.get_client(client_id):
