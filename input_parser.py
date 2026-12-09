@@ -393,6 +393,13 @@ def _try_extract_trust_person(tokens: list, name_order: str = "last_first") -> d
     if len(core) < 2 or any(t in ENTITY_TOKENS for t in core) or "&" in core:
         return None
 
+    # Not named after one person: two people ("MELENDEZ AND CLAVELO TRUST"),
+    # a land trust named after the property ("SAFE HAVEN LAND TRUST"), or
+    # an address/number ("7 SEXTON WAY TRUST"). Skip rather than search a
+    # made-up name like "Haven Safe".
+    if "AND" in core or core[-1] == "LAND" or any(re.search(r"\d", t) for t in core):
+        return None
+
     # A trust named with bare initials ("CK BRESLAUER TRUST") has no real
     # first name to search -- the initials would be sent to FOREWARN as if
     # they were a surname/first name. Skip rather than waste a search.
