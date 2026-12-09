@@ -772,6 +772,11 @@
   .cf-lists-box label { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 400; }
   .cf-lists-box label:last-child { margin-bottom: 0; }
   .cf-lists-box input[type="checkbox"] { width: auto; }
+  .cf-newlist-box { margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: rgba(6,11,22,.35); }
+  .cf-newlist-box > input { width: 100%; box-sizing: border-box; }
+  .cf-newlist-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .cf-newlist-row label { margin: 0; font-weight: 400; min-width: 140px; }
+  .cf-newlist-row select { flex: 1; min-width: 0; }
 
   .contact-list-card { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; margin-bottom: 10px; }
   .contact-list-card .title { font-weight: 700; }
@@ -3157,7 +3162,34 @@
       <div class="form-group">
         <label>Contact Lists (optional)</label>
         <div id="cfListsBox" class="cf-lists-box">
-          <div class="empty-state" style="padding:8px 0">No contact lists yet — create one from the "Contact Lists" tab in CRM.</div>
+          <div class="empty-state" style="padding:8px 0">No contact lists yet — use “＋ New contact list” below.</div>
+        </div>
+        <button type="button" class="ghost" id="cfNewListToggle" style="margin-top:8px; padding:4px 12px; font-size:0.85em">＋ New contact list</button>
+        <div id="cfNewListBox" class="cf-newlist-box" style="display:none">
+          <input type="text" id="cfNewListName" maxlength="120" placeholder="New list name, e.g. 9350 Bay Harbor Dr">
+          <div class="cf-newlist-row">
+            <label for="cfNewListFreq">Shared call schedule</label>
+            <select id="cfNewListFreq">
+              <option value="none" selected>None</option>
+              <option value="2_weeks">2 Weeks</option>
+              <option value="3_weeks">3 Weeks</option>
+              <option value="4_weeks">4 Weeks</option>
+              <option value="2_months">2 Months</option>
+              <option value="6_months">6 Months</option>
+            </select>
+          </div>
+          <div class="cf-newlist-row">
+            <label for="cfNewListCounty">County</label>
+            <select id="cfNewListCounty">
+              <option value="miami_dade">Miami-Dade</option>
+              <option value="monroe">Monroe County (Florida Keys)</option>
+            </select>
+          </div>
+          <div class="cf-newlist-row">
+            <button type="button" id="cfNewListCreateBtn">Create &amp; add to this client</button>
+            <button type="button" class="ghost" id="cfNewListCancelBtn">Cancel</button>
+          </div>
+          <div id="cfNewListMsg" style="display:none; font-size:0.85em; margin-top:6px"></div>
         </div>
       </div>
       <div class="modal-actions">
@@ -7584,18 +7616,99 @@ function lowImportanceMessage(c) {
 }
 clientSearchInput.addEventListener('input', () => renderClientList(filterClients(clientSearchInput.value)));
 
+let cfListsRenderToken = 0;
 async function renderCfListsBox(selectedIds) {
-  const selected = new Set(selectedIds || []);
-  const res = await fetch('/api/crm/contact_lists');
-  const lists = res.ok ? await res.json() : [];
+  const token = ++cfListsRenderToken;
+  const selected = new Set((selectedIds || []).map(Number));
+  let lists = [];
+  try {
+    const res = await fetch('/api/crm/contact_lists');
+    const data = res.ok ? await res.json() : [];
+    lists = Array.isArray(data) ? data : [];
+  } catch (e) { lists = []; }
+  // A newer call (form reopened, or a list just created) wins over a slower older one.
+  if (token !== cfListsRenderToken) return;
   if (lists.length === 0) {
-    cfListsBox.innerHTML = '<div class="empty-state" style="padding:8px 0">No contact lists yet — create one from the "Contact Lists" tab in CRM.</div>';
+    cfListsBox.innerHTML = '<div class="empty-state" style="padding:8px 0">No contact lists yet — use “＋ New contact list” below.</div>';
     return;
   }
   cfListsBox.innerHTML = lists.map(l => `
-    <label><input type="checkbox" value="${l.id}" ${selected.has(l.id) ? 'checked' : ''}> ${escapeHtml(l.name)}</label>
+    <label><input type="checkbox" value="${l.id}" ${selected.has(Number(l.id)) ? 'checked' : ''}> ${escapeHtml(l.name)}</label>
   `).join('');
 }
+
+/* "＋ New contact list" inside the Add/Edit Client form: creates the list right
+ * there and ticks it for this client, keeping any boxes already ticked. */
+const cfNewListToggle = document.getElementById('cfNewListToggle');
+const cfNewListBox = document.getElementById('cfNewListBox');
+const cfNewListName = document.getElementById('cfNewListName');
+const cfNewListFreq = document.getElementById('cfNewListFreq');
+const cfNewListCounty = document.getElementById('cfNewListCounty');
+const cfNewListCreateBtn = document.getElementById('cfNewListCreateBtn');
+const cfNewListMsg = document.getElementById('cfNewListMsg');
+
+function resetCfNewList() {
+  cfNewListBox.style.display = 'none';
+  cfNewListToggle.style.display = '';
+  cfNewListName.value = '';
+  cfNewListFreq.value = 'none';
+  cfNewListCounty.value = 'miami_dade';
+  cfNewListMsg.style.display = 'none';
+  cfNewListCreateBtn.disabled = false;
+  cfNewListCreateBtn.textContent = 'Create & add to this client';
+}
+function showCfNewListMsg(text, isError) {
+  cfNewListMsg.textContent = text;
+  cfNewListMsg.style.color = isError ? '#ff7b7b' : '#6ee7a8';
+  cfNewListMsg.style.display = 'block';
+}
+cfNewListToggle.addEventListener('click', () => {
+  cfNewListBox.style.display = 'block';
+  cfNewListToggle.style.display = 'none';
+  cfNewListMsg.style.display = 'none';
+  cfNewListName.focus();
+});
+document.getElementById('cfNewListCancelBtn').addEventListener('click', resetCfNewList);
+async function createCfNewList() {
+  if (cfNewListCreateBtn.disabled) return;
+  const name = cfNewListName.value.trim();
+  if (!name) { showCfNewListMsg('Type a name for the new list first.', true); cfNewListName.focus(); return; }
+  const checked = [...cfListsBox.querySelectorAll('input[type=checkbox]:checked')].map(cb => Number(cb.value));
+  const existing = [...cfListsBox.querySelectorAll('label')]
+    .find(l => l.textContent.trim().toLowerCase() === name.toLowerCase());
+  if (existing) {
+    const cb = existing.querySelector('input[type=checkbox]');
+    if (cb) cb.checked = true;
+    showCfNewListMsg(`“${name}” already exists — ticked it for this client.`, false);
+    cfNewListName.value = '';
+    return;
+  }
+  cfNewListCreateBtn.disabled = true;
+  cfNewListCreateBtn.textContent = 'Creating…';
+  try {
+    const res = await fetch('/api/crm/contact_lists', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, frequency_key: cfNewListFreq.value, county: cfNewListCounty.value, description: '' }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data || data.error || !data.id) throw new Error((data && data.error) || `server answered ${res.status}`);
+    await renderCfListsBox([...checked, Number(data.id)]);
+    resetCfNewList();
+    showCfNewListMsg(`✓ Created “${data.name}” and ticked it. It's added to this client when you save.`, false);
+    try { if (contactListsEl.offsetParent !== null) loadContactLists(); } catch (e) { /* ignore */ }
+  } catch (e) {
+    showCfNewListMsg(`Couldn't create the list — ${e.message}. Nothing was created.`, true);
+  } finally {
+    cfNewListCreateBtn.disabled = false;
+    cfNewListCreateBtn.textContent = 'Create & add to this client';
+  }
+}
+cfNewListCreateBtn.addEventListener('click', createCfNewList);
+// Enter in the name box creates the list instead of submitting the whole client form.
+cfNewListName.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); createCfNewList(); }
+});
 
 /* ===================== Voice-fill Add Client (free, rule-based) =====================
  * Transcribes with the same free browser Web Speech API as call-note dictation,
@@ -7857,6 +7970,7 @@ function resetClientForm() {
   // editing, notes are managed in the client-detail view instead.
   cfNotesRow.style.display = 'block';
   renderCfListsBox([]);
+  resetCfNewList();
   resetVoiceFill();
 }
 
