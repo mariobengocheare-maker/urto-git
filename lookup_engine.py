@@ -17,7 +17,7 @@ from property_appraiser import find_property_by_owner_name
 # importing this module (which pulls in playwright.sync_api at load time --
 # app.py must never do that eagerly, see build order #120). Behavior here
 # is unchanged; only the definitions' home moved.
-from input_parser import normalize, address_tokens, text_contains_address
+from input_parser import normalize, address_tokens, match_address_tokens, text_contains_address
 
 FOREWARN_SEARCH_URL = "https://app.forewarn.com/search"
 
@@ -29,7 +29,7 @@ PHONE_RE = re.compile(r"\b\d{3}-\d{3}-\d{4}\b")
 # which text-based matching resolves as a second, ambiguous match.
 SEARCH_BUTTON_RE = re.compile(r"^\s*search\s*$", re.IGNORECASE)
 RESULTS_COUNT_RE = re.compile(r"Found\s+(\d+)\s+results?", re.IGNORECASE)
-AGE_TAG_RE = re.compile(r"Age\s*\(\s*\d+\s*\)", re.IGNORECASE)
+AGE_TAG_RE = re.compile(r"Age\s*\(\s*(?:\d+|N/?A|Unknown)\s*\)", re.IGNORECASE)
 
 
 def get_result_cards(page):
@@ -439,12 +439,12 @@ def _run_forewarn_search(page, row: dict, debug: bool = False, search_zip: str =
         # passed to address_tokens(), matching exactly how the property-
         # address path already only ever passes a bare street address.
         match_street = match_address.split(",")[0].strip()
-        required_tokens = address_tokens(match_street, effective_search_zip)
+        required_tokens = match_address_tokens(match_street, effective_search_zip)
         zip_note = (f"Verified against this person's own on-file address ({match_address}) "
                      f"rather than the property's ({address}, {zip_code}) — they were reached "
                      f"via Sunbiz corporate resolution, not as a direct owner. ")
     else:
-        required_tokens = address_tokens(address, zip_code)
+        required_tokens = match_address_tokens(address, zip_code)
         zip_note = (f"Searched FOREWARN under zip {effective_search_zip} instead of the "
                     f"property's {zip_code} (that's where this person's own address is on file). "
                     if effective_search_zip and effective_search_zip != zip_code else "")
@@ -527,6 +527,19 @@ def _run_forewarn_search(page, row: dict, debug: bool = False, search_zip: str =
         return result
 
     n = get_result_cards(page).count()
+    if n == 0:
+        # The "Found N results" line can render a moment before the result
+        # cards themselves -- counting immediately read 0 cards and gave up on
+        # real candidates ("Checked 0 candidate(s)", build order #240).
+        try:
+            get_result_cards(page).first.wait_for(timeout=10000)
+        except PWTimeoutError:
+            pass
+        n = get_result_cards(page).count()
+        if n == 0:
+            result["notes"] = (compound_note + zip_note + f"FOREWARN said it found {count} result(s), "
+                               "but URTO couldn't read the result cards on the page — try this row again.")
+            return result
 
     # Always verify against each candidate's full Address History rather
     # than the address shown on the results-list card — that card only

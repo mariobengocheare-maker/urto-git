@@ -289,10 +289,24 @@ def _looks_like_firm_name(first_name: str, last_name: str) -> bool:
 MAX_ENTITY_RESOLUTION_DEPTH = 2
 
 
+_STATE_ZIP_RE = re.compile(r"\b[A-Z]{2}[ ,]+(\d{5})(?:-\d{4})?\b")
+
+
 def _extract_zip(text: str) -> str:
-    """First 5-digit zip found in a block of Sunbiz address text, or ''."""
-    m = ZIP_RE.search(text)
-    return m.group(1) if m else ""
+    """The zip in a block of Sunbiz address text, or ''. Taken from right
+    after the state ("MIAMI, FL 33156"), never the first 5-digit number:
+    a 5-digit house number ("12945 SW 74th Court") used to be read as the
+    zip, wasting FOREWARN searches under zips like 12945 and 77300 (build
+    order #240). Falls back to a 5-digit number that doesn't start a line."""
+    text = text or ""
+    m = _STATE_ZIP_RE.search(text.upper())
+    if m:
+        return m.group(1)
+    for line in text.splitlines():
+        for z in ZIP_RE.finditer(line):
+            if line[:z.start()].strip():
+                return z.group(1)
+    return ""
 
 
 def _strip_first_line(text: str, first_line: str) -> str:
@@ -356,6 +370,14 @@ def _try_extract_pa_person(name: str) -> dict:
     # person — there's no single individual to extract, so don't guess.
     if len(core) < 2 or "&" in core:
         return {"first_name": "", "last_name": "", "ok": False}
+    # Three or more words is usually several partners' surnames ("CUNNINGHAM
+    # MILLER RHYNE PA" was searched as "Cunningham Rhyne", build order #240).
+    # Only read it as one person when there's a middle initial or the first
+    # word is a common first name ("JOHN ALLEN SMITH PA").
+    if len(core) >= 3:
+        from name_hints import is_common_first_name
+        if not (any(len(t) == 1 for t in core[1:-1]) or is_common_first_name(core[0])):
+            return {"first_name": "", "last_name": "", "ok": False}
     return {"first_name": core[0].title(), "last_name": core[-1].title(), "ok": True}
 
 

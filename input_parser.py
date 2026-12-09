@@ -120,10 +120,56 @@ def address_tokens(address: str, zip_code: str) -> set:
     return tokens - drop
 
 
+# Street-type words after which a bare trailing token is a unit, not part of
+# the street ("200 WRENN ST 407", "87200 OVERSEAS HWY H 1"). County rolls
+# write the unit bare like this; FOREWARN writes "APT 407"/"APT H1" or leaves
+# it off entirely, so a bare unit must never be a required token (build order
+# #240).
+_STREET_TYPES = {
+    "ST", "AVE", "BLVD", "DR", "LN", "RD", "CT", "CIR", "PL", "TER", "PKWY",
+    "HWY", "WAY", "TRL", "PATH", "LOOP", "ROW", "PT", "CV", "XING", "SQ",
+}
+
+
+def match_address_tokens(address: str, zip_code: str) -> set:
+    """address_tokens() plus one more loosening used only for matching a
+    candidate's Address History (never for the row fingerprint, which must
+    stay stable so "already searched" memory keeps working): up to two short
+    bare tokens after the street type ("ST 407", "HWY H 1", "OLD HWY 248")
+    are a unit and aren't required."""
+    base = address_tokens(address, zip_code)
+    words = normalize(address or "").split()
+    last_type = max((i for i, w in enumerate(words) if w in _STREET_TYPES and i > 1), default=None)
+    if last_type is None:
+        return base
+    tail = words[last_type + 1:]
+    if 0 < len(tail) <= 2 and all(re.fullmatch(r"[A-Z]?\d{0,5}[A-Z]?", t) and len(t) <= 6 for t in tail):
+        # Keep a tail token that's also part of the street itself ("US HWY 1"
+        # only drops the 1, which is harmless, but never drop the house number).
+        return base - (set(tail) - {words[0]})
+    return base
+
+
+# The Overseas Highway is also written "US HWY 1" / "US 1" / "HWY 1" in
+# address records, and Plantation Key straddles the Islamorada (33036) and
+# Tavernier (33070) post offices -- the county roll and FOREWARN often
+# disagree on which one (build order #240, a real Keys batch).
+_OVERSEAS_RE = re.compile(r"\b(?:US HWY 1|US 1|U S HWY 1|HWY 1|STATE RD 5|SR 5)\b")
+_ZIP_EQUIVALENTS = {"33036": {"33070"}, "33070": {"33036"}}
+
+
 def text_contains_address(blob: str, required_tokens: set) -> bool:
     norm_blob = normalize(blob)
     blob_tokens = set(norm_blob.split())
-    return required_tokens.issubset(blob_tokens)
+    if required_tokens.issubset(blob_tokens):
+        return True
+    missing = required_tokens - blob_tokens
+    if "OVERSEAS" in missing and _OVERSEAS_RE.search(norm_blob):
+        missing.discard("OVERSEAS")
+    for z in list(missing):
+        if _ZIP_EQUIVALENTS.get(z, set()) & blob_tokens:
+            missing.discard(z)
+    return not missing
 
 
 def row_fingerprint(row: dict):
@@ -169,6 +215,18 @@ ENTITY_TOKENS = {
     "CLEANING", "SERVICES", "SERVICE", "CONSTRUCTION", "MAINTENANCE",
     "PLUMBING", "ROOFING", "MOTORS", "RESTAURANT", "DEVELOPMENT",
     "DEVELOPERS", "MANAGEMENT", "CAPITAL", "VENTURES", "FUND",
+    "RENTALS", "RENTAL",
+}
+
+# Business words that never belong to a church/bank/condo association/trust:
+# a name built from them is almost always a company whose LLC/Inc suffix got
+# cut off (the state tax roll stops owner names at 30 characters, e.g. "KD
+# REAL ESTATE AND CONSTRUCTIO..."), so it's looked up on Sunbiz like any
+# other company instead of being skipped (build order #240). Sunbiz only
+# accepts a result that contains the whole name, so nothing unrelated opens.
+TRADE_NAME_TOKENS = ENTITY_TOKENS - {
+    "TRUST", "TRS", "JTRS", "CONDOMINIUM", "CHURCH", "FOUNDATION", "BANK",
+    "ASSOCIATES", "ASSOC",
 }
 
 # Subset of ENTITY_TOKENS that are actual registered-business-entity suffixes
@@ -471,6 +529,13 @@ def parse_owner_name(owner_raw: str, name_order: str = "last_first") -> dict:
         if extracted:
             return _no_entity(first_name=extracted["first_name"], last_name=extracted["last_name"])
         return _no_entity(skip_reason="Trust name has a surname but no first name to search — needs manual lookup")
+
+    if any(t in TRADE_NAME_TOKENS for t in tokens) and not (set(tokens) & {"CHURCH", "BANK", "CONDOMINIUM", "ASSOCIATION", "MINISTRIES"}):
+        return {
+            "first_name": "", "last_name": "",
+            "is_entity": True, "entity_name": cleaned.title(),
+            "skip_reason": "",
+        }
 
     if any(t in ENTITY_TOKENS for t in tokens):
         return _no_entity(skip_reason="Looks like a business/church/bank/other non-individual, not an individual or a registered business entity — needs manual lookup")
