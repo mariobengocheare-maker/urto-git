@@ -136,7 +136,7 @@ def _require_hosted_setup():
 # shown alongside it is NOT hand-typed (that used to drift out of sync with
 # reality) — see _get_last_updated_display() below, which reads the real
 # install moment straight off whatever PC is actually running this.
-APP_VERSION = "2.82.1"
+APP_VERSION = "2.82.2"
 
 LAST_UPDATED_MARKER = Path(__file__).parent / "last_updated.txt"
 
@@ -795,6 +795,9 @@ def run_job(job_id, rows):
                 if job["stop_event"].is_set():
                     break
 
+                job["current_pos"] = row.get("_pos")
+                job["current_owner"] = (row.get("entity_name") or
+                                        f"{row.get('first_name', '')} {row.get('last_name', '')}").strip()
                 skip_reason = row.pop("skip_reason", "")
                 if skip_reason:
                     result = {"phone": "", "status": "SKIPPED", "notes": skip_reason}
@@ -813,6 +816,7 @@ def run_job(job_id, rows):
 
                 with JOBS_LOCK:
                     job["rows"].append(out_row)
+                    job["positions"].append(row.get("_pos"))
                     job["processed"] += 1
 
                 if not skip_reason:
@@ -820,6 +824,8 @@ def run_job(job_id, rows):
 
         browser.close()
 
+    job["current_pos"] = None
+    job["current_owner"] = ""
     job["status"] = "stopped" if job["stop_event"].is_set() else "done"
 
 
@@ -1467,8 +1473,9 @@ def upload():
     # same list loaded again picks up where it left off. Fingerprints are
     # taken now (after the name swaps, before processing can adjust a name).
     total_input = len(rows)
-    for row in rows:
+    for pos, row in enumerate(rows, start=1):
         row["_fp"] = row_fingerprint(row)
+        row["_pos"] = pos   # its place in the list as uploaded ("#212 of 365")
     already_done_count, already_done_detail = 0, {"found": 0, "not_found": 0}
     if request.form.get("skip_done", "1") == "1":
         rows, already_done_count, already_done_detail = _split_done_rows(rows)
@@ -1500,6 +1507,15 @@ def upload():
         "output_path": None,
         "error": None,
         "created_at": time.time(),
+        # Live position in the list as uploaded, so a re-loaded list reads
+        # "#212 of 365" and plainly isn't redoing rows 1-211.
+        "total_input": total_input,
+        "earlier_done": already_done_count,
+        "in_crm": already_in_crm_count,
+        "first_pos": rows[0].get("_pos"),
+        "current_pos": None,
+        "current_owner": "",
+        "positions": [],
     }
     _write_skiptrace_meta(job_id, file.filename or "Lookup batch")
 
@@ -1545,6 +1561,13 @@ def status(job_id):
             "processed": job["processed"],
             "rows": job["rows"],
             "error": job["error"],
+            "total_input": job.get("total_input", job["total"]),
+            "earlier_done": job.get("earlier_done", 0),
+            "in_crm": job.get("in_crm", 0),
+            "first_pos": job.get("first_pos"),
+            "current_pos": job.get("current_pos"),
+            "current_owner": job.get("current_owner", ""),
+            "positions": job.get("positions", []),
         })
 
 

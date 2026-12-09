@@ -382,6 +382,16 @@
   .call-btn, button.call-btn { border-color: transparent; }
 
   #status { margin-top: 20px; font-size: .95rem; color: var(--text-secondary); }
+  .lookup-progress { margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(212,175,55,.25); }
+  .lp-now { font-size: 1.15rem; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
+  .lp-now .lp-num { color: var(--gold-bright, #e6c24f); font-variant-numeric: tabular-nums; }
+  .lp-now .lp-who { font-weight: 500; color: var(--text-secondary); font-size: .95rem; }
+  .lp-bar { position: relative; display: flex; height: 10px; margin: 10px 0 8px; border-radius: 999px; overflow: hidden; background: rgba(255,255,255,.08); }
+  .lp-fill-earlier { height: 100%; background: rgba(150,170,200,.45); transition: width .4s ease; }
+  .lp-fill-run { height: 100%; background: linear-gradient(90deg, #b8913a, #e6c24f); transition: width .4s ease; }
+  .lp-sub { font-size: .86rem; color: var(--text-secondary); line-height: 1.45; }
+  .lp-sub .lp-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  #resultsTable td.pos { color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   #loginBox {
     display: none;
@@ -2168,6 +2178,11 @@
     </div>
 
     <div id="status"></div>
+    <div id="lookupProgress" class="lookup-progress" style="display:none">
+      <div class="lp-now" id="lpNow"></div>
+      <div class="lp-bar"><div class="lp-fill-earlier" id="lpFillEarlier"></div><div class="lp-fill-run" id="lpFillRun"></div></div>
+      <div class="lp-sub" id="lpSub"></div>
+    </div>
 
     <div id="downloadBox">
       <button id="downloadBtn" class="secondary">Download results CSV</button>
@@ -2178,7 +2193,7 @@
     <div class="table-wrap">
       <table id="resultsTable" style="display:none">
         <thead>
-          <tr><th>Owner</th><th>Address</th><th>Zip</th><th>Phone</th><th>Status</th><th>Notes</th></tr>
+          <tr><th>#</th><th>Owner</th><th>Address</th><th>Zip</th><th>Phone</th><th>Status</th><th>Notes</th></tr>
         </thead>
         <tbody></tbody>
       </table>
@@ -4500,6 +4515,7 @@ async function actuallyStartUpload(swappedIndices, entityResolveJobId, file) {
   }
 
   jobId = data.job_id;
+  lookupProgress.style.display = 'none';
   resultsTable.style.display = 'table';
   stopBtn.style.display = 'inline-block';
   stopBtn.disabled = false;
@@ -4613,6 +4629,7 @@ async function poll() {
   const data = await res.json();
 
   catScene.classList.toggle('show', data.status === 'running');
+  renderLookupProgress(data);
 
   if (data.status === 'awaiting_login') {
     loginBox.style.display = 'block';
@@ -4651,15 +4668,53 @@ async function poll() {
     const foundN = data.rows.length - notFoundN;
     statusDiv.textContent += ` ${foundN} found, ${notFoundN} not found — download the not-found list below, each with the reason it failed.`;
   }
-  renderRows(data.rows);
+  renderRows(data.rows, data.positions || []);
   refreshWeeklyLookupCount();
 }
 
-function renderRows(rows) {
+// Live "#212 of 365" for the list as uploaded. Rows done in an earlier run
+// (or already in the CRM) are counted but never searched again, so loading
+// the same list after closing URTO plainly picks up where it stopped.
+const lookupProgress = document.getElementById('lookupProgress');
+function renderLookupProgress(d) {
+  const total = d.total_input || d.total || 0;
+  if (!total) { lookupProgress.style.display = 'none'; return; }
+  const earlier = (d.earlier_done || 0) + (d.in_crm || 0);
+  const run = d.processed || 0;
+  const finished = earlier + run;
+  const now = document.getElementById('lpNow');
+  const who = d.current_owner ? ` <span class="lp-who">— ${escapeHtml(d.current_owner)}</span>` : '';
+  if (d.status === 'running' && d.current_pos) {
+    now.innerHTML = `🔎 Skip tracing <span class="lp-num">#${d.current_pos} of ${total}</span>${who}`;
+  } else if (d.status === 'awaiting_login' || d.status === 'starting') {
+    now.innerHTML = d.first_pos && earlier
+      ? `Ready to pick up at <span class="lp-num">#${d.first_pos} of ${total}</span> once you log into FOREWARN`
+      : `Ready to start at <span class="lp-num">#${d.first_pos || 1} of ${total}</span> once you log into FOREWARN`;
+  } else if (d.status === 'done') {
+    now.innerHTML = `✅ Finished — <span class="lp-num">${finished} of ${total}</span> done`;
+  } else if (d.status === 'stopped') {
+    now.innerHTML = `⏸ Stopped — <span class="lp-num">${finished} of ${total}</span> done. Load the same list again and it picks up where it left off`;
+  } else {
+    now.textContent = '';
+  }
+  document.getElementById('lpFillEarlier').style.width = (100 * earlier / total) + '%';
+  document.getElementById('lpFillRun').style.width = (100 * run / total) + '%';
+  const parts = [`<b>${finished} of ${total}</b> done`];
+  if (d.earlier_done) parts.push(`<span class="lp-key" style="background:rgba(150,170,200,.6)"></span>${d.earlier_done} already searched in an earlier run — not searched again`);
+  if (d.in_crm) parts.push(`${d.in_crm} already in your CRM — not searched`);
+  parts.push(`<span class="lp-key" style="background:#d4b25a"></span>${run} this run`);
+  const left = Math.max(0, (d.total || 0) - run);
+  if (d.status === 'running' || d.status === 'awaiting_login' || d.status === 'starting') parts.push(`${left} to go`);
+  document.getElementById('lpSub').innerHTML = parts.join(' · ');
+  lookupProgress.style.display = 'block';
+}
+
+function renderRows(rows, positions = []) {
   resultsBody.innerHTML = '';
-  for (const r of rows) {
+  rows.forEach((r, i) => {
     const tr = document.createElement('tr');
     tr.innerHTML = `
+      <td class="pos">${positions[i] ? '#' + positions[i] : ''}</td>
       <td>${escapeHtml(r.owner || '')}</td>
       <td>${escapeHtml(r.address || '')}</td>
       <td>${escapeHtml(r.zip || '')}</td>
@@ -4668,7 +4723,7 @@ function renderRows(rows) {
       <td>${escapeHtml(r.notes || '')}</td>
     `;
     resultsBody.appendChild(tr);
-  }
+  });
 }
 
 document.getElementById('retainResultsBtn').addEventListener('click', async () => {
