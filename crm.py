@@ -2121,6 +2121,22 @@ def init_db():
         conn.execute("ALTER TABLE events ADD COLUMN meeting_type TEXT NOT NULL DEFAULT 'physical'")
         conn.execute("ALTER TABLE events ADD COLUMN meeting_provider TEXT")
         conn.execute("ALTER TABLE events ADD COLUMN meeting_link TEXT")
+    if "rolls" not in events_cols:
+        # A follow-up call pinned to a client (see build order #242): if
+        # Mario hasn't called them by the end of its day it moves to the
+        # next weekday, again and again, until he does. original_date keeps
+        # the day it was first due; done_at is stamped by the call that
+        # clears it. Existing "Follow up with ..." events from the last two
+        # weeks onward are switched on so ones already missed roll too.
+        conn.execute("ALTER TABLE events ADD COLUMN rolls INTEGER NOT NULL DEFAULT 0")
+        conn.execute("ALTER TABLE events ADD COLUMN original_date TEXT")
+        conn.execute("ALTER TABLE events ADD COLUMN done_at TEXT")
+        conn.execute(
+            """UPDATE events SET rolls = 1 WHERE client_id IS NOT NULL
+               AND COALESCE(meeting_type, 'physical') != 'virtual'
+               AND title LIKE 'Follow up%' AND date >= ?""",
+            ((_today() - timedelta(days=14)).isoformat(),),
+        )
     conn.execute("""
         CREATE TABLE IF NOT EXISTS contact_lists (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -3358,6 +3374,7 @@ def log_call(client_id) -> dict:
     conn.execute("UPDATE clients SET last_called_at = ? WHERE id = ?", (now, client_id))
     conn.execute("INSERT INTO call_log (client_id, called_at, kind) VALUES (?, ?, 'call')", (client_id, now))
     _reset_followup_schedule(conn, row)
+    _clear_rolling_followups(conn, client_id, now)
     conn.commit()
     row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
     conn.close()
@@ -3384,6 +3401,7 @@ def skip_followup(client_id) -> dict:
     now = _now().isoformat(timespec="seconds")
     conn.execute("INSERT INTO call_log (client_id, called_at, kind) VALUES (?, ?, 'skip')", (client_id, now))
     _reset_followup_schedule(conn, row)
+    _clear_rolling_followups(conn, client_id, now)
     conn.commit()
     row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
     conn.close()
@@ -3688,14 +3706,37 @@ def get_missed_followups() -> list:
     fires — see above), sorted oldest-missed-first. Calling a client via the
     Dialer removes them from this list automatically (log_call() advances
     their schedule); it is never a separate step."""
-    results = []
-    for c in list_clients():
+    by_client = {}
+    clients = list_clients()
+    for c in clients:
         if c["followup_status"] == "overdue":
-            results.append({
+            by_client[c["id"]] = {
                 "client_id": c["id"], "client_name": c["name"],
                 "phone": c["phone"], "address": c["address"],
                 "missed_date": c["next_followup_date"],
-            })
+            }
+    # Pinned follow-ups that were missed and moved forward (build order
+    # #242) count as missed too, dated the day they were first due.
+    _roll_followup_events()
+    conn = get_conn()
+    rows = conn.execute(
+        """SELECT events.client_id, events.original_date, events.title, clients.name, clients.phone,
+                  clients.address FROM events JOIN clients ON clients.id = events.client_id
+           WHERE events.rolls = 1 AND events.done_at IS NULL AND events.original_date IS NOT NULL
+             AND events.original_date < ?""",
+        (_today().isoformat(),),
+    ).fetchall()
+    conn.close()
+    for r in rows:
+        cur = by_client.get(r["client_id"])
+        if cur and cur["missed_date"] <= r["original_date"]:
+            continue
+        by_client[r["client_id"]] = {
+            "client_id": r["client_id"], "client_name": r["name"],
+            "phone": r["phone"], "address": r["address"],
+            "missed_date": r["original_date"], "title": r["title"],
+        }
+    results = list(by_client.values())
     results.sort(key=lambda i: i["missed_date"])
     return results
 
@@ -4308,11 +4349,94 @@ EVENT_JOIN_SELECT = """
 def _event_to_dict(row) -> dict:
     d = dict(row)
     d["kind"] = "manual"
+    d["rolls"] = bool(d.get("rolls"))
+    d["done"] = bool(d.get("done_at"))
+    orig = d.get("original_date")
+    d["moved_from"] = orig if orig and orig != d.get("date") else None
     return d
 
 
+def _next_workday(day: date, off_days: set) -> date:
+    """`day` itself if it's a Monday-Friday not marked off on the Calendar,
+    else the next one that is."""
+    for _ in range(60):
+        if day.weekday() < 5 and day.isoformat() not in off_days:
+            return day
+        day += timedelta(days=1)
+    return day
+
+
+def _clear_rolling_followups(conn, client_id, called_at: str):
+    """A call (or a skip) clears every pinned follow-up for this client
+    that's due today or was missed earlier -- never one still in the
+    future, which Mario put on a specific later day on purpose."""
+    conn.execute(
+        """UPDATE events SET done_at = ? WHERE client_id = ? AND rolls = 1
+           AND done_at IS NULL AND date <= ?""",
+        (called_at, client_id, _today().isoformat()),
+    )
+
+
+def _roll_followup_events():
+    """Brings pinned follow-ups up to date (see build order #242). One that
+    was due on an earlier day (or today) is done if the client was called
+    or skipped since it was due and since it was created; otherwise one
+    from an earlier day moves to the next weekday from today (skipping
+    days marked off), keeping the day it was first due in original_date.
+    Run before anything reads events, so it needs no background job and
+    works the same on the PC's offline copy."""
+    today = _today()
+    today_s = today.isoformat()
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            """SELECT id, client_id, date, original_date, created_at FROM events
+               WHERE rolls = 1 AND done_at IS NULL AND client_id IS NOT NULL
+                 AND (date <= ? OR original_date IS NOT NULL)""",
+            (today_s,),
+        ).fetchall()
+        if not rows:
+            return False
+        try:
+            off_days = {r["day"] for r in conn.execute(
+                "SELECT day FROM no_work_days WHERE COALESCE(kind, 'off') = 'off' AND day >= ?", (today_s,)
+            ).fetchall()}
+        except sqlite3.OperationalError:
+            off_days = set()
+        target = _next_workday(today, off_days).isoformat()
+        changed = False
+        for r in rows:
+            orig = r["original_date"] or r["date"]
+            if r["date"] > today_s:
+                # Already moved forward: keep it on the next open weekday
+                # (a day marked off since then pushes it on again).
+                if r["date"] != target:
+                    conn.execute("UPDATE events SET date = ? WHERE id = ?", (target, r["id"]))
+                    changed = True
+                continue
+            since = max(orig, (r["created_at"] or "")[:19])
+            call = conn.execute(
+                """SELECT MIN(called_at) AS at FROM call_log WHERE client_id = ?
+                   AND kind IN ('call', 'skip') AND called_at >= ?""",
+                (r["client_id"], since),
+            ).fetchone()
+            if call and call["at"]:
+                conn.execute("UPDATE events SET done_at = ? WHERE id = ?", (call["at"], r["id"]))
+                changed = True
+            elif r["date"] < today_s and r["date"] != target:
+                conn.execute(
+                    "UPDATE events SET date = ?, original_date = ? WHERE id = ?", (target, orig, r["id"])
+                )
+                changed = True
+        if changed:
+            conn.commit()
+        return changed
+    finally:
+        conn.close()
+
+
 def create_event(client_id, title, date_str, time_str, notes, list_id=None, address=None,
-                  meeting_type="physical", meeting_provider=None, attendee_email=None) -> dict:
+                  meeting_type="physical", meeting_provider=None, attendee_email=None, rolls=None) -> dict:
     # Create the REAL meeting first (see build order #89) -- if this
     # raises (not connected, a real API failure), nothing gets written at
     # all, rather than saving a "virtual" event with no actual link.
@@ -4322,12 +4446,15 @@ def create_event(client_id, title, date_str, time_str, notes, list_id=None, addr
     else:
         meeting_provider = None
 
+    if rolls is None:
+        rolls = bool(client_id) and meeting_type != "virtual"
+    rolls = 1 if (rolls and client_id) else 0
     conn = get_conn()
     cur = conn.execute(
         """INSERT INTO events (client_id, list_id, title, date, time, notes, address, created_at,
-           meeting_type, meeting_provider, meeting_link) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           meeting_type, meeting_provider, meeting_link, rolls) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (client_id or None, list_id or None, title, date_str, time_str or None, notes or "", address or None,
-         _now().isoformat(timespec="seconds"), meeting_type, meeting_provider, meeting_link),
+         _now().isoformat(timespec="seconds"), meeting_type, meeting_provider, meeting_link, rolls),
     )
     conn.commit()
     row = conn.execute(EVENT_JOIN_SELECT + " WHERE events.id = ?", (cur.lastrowid,)).fetchone()
@@ -4337,7 +4464,7 @@ def create_event(client_id, title, date_str, time_str, notes, list_id=None, addr
 
 
 def update_event(event_id, client_id, title, date_str, time_str, notes, list_id=None, address=None,
-                  meeting_type="physical", meeting_provider=None, attendee_email=None) -> dict:
+                  meeting_type="physical", meeting_provider=None, attendee_email=None, rolls=None) -> dict:
     conn = get_conn()
     existing = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
     conn.close()
@@ -4363,12 +4490,20 @@ def update_event(event_id, client_id, title, date_str, time_str, notes, list_id=
         meeting_provider = None
         meeting_link = None
 
+    if rolls is None:
+        rolls = existing["rolls"] if "rolls" in existing.keys() else 0
+    rolls = 1 if (rolls and client_id) else 0
+    # Picking a new day (or a different client) starts the follow-up over.
+    original_date = existing["original_date"] if "original_date" in existing.keys() else None
+    done_at = existing["done_at"] if "done_at" in existing.keys() else None
+    if existing["date"] != date_str or (existing["client_id"] or None) != (client_id or None):
+        original_date, done_at = None, None
     conn = get_conn()
     conn.execute(
         """UPDATE events SET client_id=?, list_id=?, title=?, date=?, time=?, notes=?, address=?,
-           meeting_type=?, meeting_provider=?, meeting_link=? WHERE id=?""",
+           meeting_type=?, meeting_provider=?, meeting_link=?, rolls=?, original_date=?, done_at=? WHERE id=?""",
         (client_id or None, list_id or None, title, date_str, time_str or None, notes or "", address or None,
-         meeting_type, meeting_provider, meeting_link, event_id),
+         meeting_type, meeting_provider, meeting_link, rolls, original_date, done_at, event_id),
     )
     conn.commit()
     row = conn.execute(EVENT_JOIN_SELECT + " WHERE events.id = ?", (event_id,)).fetchone()
@@ -4386,6 +4521,7 @@ def delete_event(event_id):
 
 
 def list_events_for_month(year: int, month: int) -> list:
+    _roll_followup_events()
     month_start = date(year, month, 1)
     last_day = calendar.monthrange(year, month)[1]
     month_end = date(year, month, last_day)
@@ -4399,6 +4535,7 @@ def list_events_for_month(year: int, month: int) -> list:
 
 
 def list_events_for_date(date_str: str) -> list:
+    _roll_followup_events()
     conn = get_conn()
     rows = conn.execute(
         EVENT_JOIN_SELECT + " WHERE events.date = ? ORDER BY events.time", (date_str,)
@@ -4430,12 +4567,15 @@ def get_today_followups() -> list:
             }
 
     for e in list_events_for_date(today_str):
+        if e["rolls"] and e["done"]:
+            continue   # already called today
         item = {
             "kind": "manual", "client_id": e["client_id"], "client_name": e.get("client_name"),
             "phone": e.get("client_phone"), "address": e.get("address") or e.get("client_address"),
             "list_id": e["list_id"], "list_name": e.get("list_name"),
             "title": e["title"], "time": e["time"],
             "status": "manual", "notes": e.get("notes") or "", "event_id": e["id"],
+            "moved_from": e.get("moved_from"),
         }
         if e["client_id"]:
             items_by_client[e["client_id"]] = item
@@ -4623,6 +4763,7 @@ def get_calendar_events(year: int, month: int) -> list:
             "address": e.get("address"),
             "meeting_type": e.get("meeting_type"), "meeting_provider": e.get("meeting_provider"),
             "meeting_link": e.get("meeting_link"),
+            "rolls": e["rolls"], "done": e["done"], "moved_from": e.get("moved_from"),
         })
 
     events.sort(key=lambda e: (e["date"], e.get("time") or ""))

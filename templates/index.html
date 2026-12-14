@@ -763,6 +763,10 @@
     max-height: 220px; overflow-y: auto; z-index: 5;
     box-shadow: 0 12px 28px rgba(0,0,0,.45);
   }
+  .ef-weekend-note { margin-top:4px; color: var(--warn-fg, #f5c451); }
+  .ef-rolls-label { display:flex; align-items:flex-start; gap:8px; font-weight:normal; cursor:pointer; line-height:1.35; }
+  .ef-rolls-label input { margin-top:3px; flex-shrink:0; width:auto; }
+
   .ef-client-dropdown .ef-client-option { padding: 9px 12px; cursor: pointer; font-size: .92rem; }
   .ef-client-dropdown .ef-client-option:hover { background: rgba(201,162,39,.14); }
   .ef-client-dropdown .ef-client-none { color: var(--text-secondary); border-bottom: 1px solid var(--border); }
@@ -3505,6 +3509,7 @@
         <div class="form-group" style="flex:1">
           <label for="efDate">Date *</label>
           <input type="date" id="efDate" required>
+          <div class="sub ef-weekend-note" id="efWeekendNote" style="display:none"></div>
         </div>
         <div class="form-group" style="flex:1">
           <label for="efTime">Time (optional)</label>
@@ -3520,6 +3525,13 @@
         <select id="efClient" style="display:none">
           <option value="">— No client or list —</option>
         </select>
+      </div>
+      <div class="form-group" id="efRollsRow" style="display:none">
+        <label class="ef-rolls-label">
+          <input type="checkbox" id="efRolls" checked>
+          <span>📞 If I don't call them that day, move it to the next weekday — and keep moving it until I call them</span>
+        </label>
+        <div class="sub" id="efRollsInfo" style="margin-top:4px; display:none"></div>
       </div>
       <div class="form-group">
         <label>Meeting Type</label>
@@ -9173,12 +9185,15 @@ async function renderCalendar() {
     }
     for (const e of (eventsByDay[dateStr] || [])) {
       const chip = document.createElement('div');
-      const label = e.kind === 'manual' ? (e.list_name ? `💰 ${e.time ? formatTime12(e.time) + ' ' : ''}${e.title}` : `${e.time ? formatTime12(e.time) + ' ' : ''}${e.title}`)
+      const rollMark = e.kind === 'manual' ? (e.done ? '✓ ' : e.moved_from ? '↻ ' : '') : '';
+      const label = e.kind === 'manual' ? rollMark + (e.list_name ? `💰 ${e.time ? formatTime12(e.time) + ' ' : ''}${e.title}` : `${e.time ? formatTime12(e.time) + ' ' : ''}${e.title}`)
         : e.kind === 'list' ? `💰 ${e.list_name}`
         : e.client_name;
       chip.className = `cal-chip ${e.kind === 'manual' ? 'manual' : e.status}`;
       chip.textContent = label;
-      chip.title = e.kind === 'manual' ? (e.list_name ? `${e.title} — ${e.list_name} (one-off, doesn't change the list's shared schedule)` : e.title)
+      chip.title = e.kind === 'manual' ? (e.list_name ? `${e.title} — ${e.list_name} (one-off, doesn't change the list's shared schedule)`
+          : e.done ? `${e.title} — done, you called them`
+          : e.moved_from ? `${e.title} — not called yet, first due ${formatMissedDate(e.moved_from)}` : e.title)
         : e.kind === 'list' ? `${e.list_name} — Contact List call round` : `Follow up with ${e.client_name}`;
       chip.addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -9220,7 +9235,7 @@ function openDayView(dateStr, dayEvents) {
       const statusClass = e.kind === 'manual' ? 'manual' : e.status;
       row.className = `day-view-row ${statusClass}`;
       const timeLabel = e.time ? formatTime12(e.time) : 'All day';
-      const titleLabel = e.kind === 'manual' ? e.title
+      const titleLabel = e.kind === 'manual' ? (e.done ? '✓ ' : '') + e.title + (e.moved_from && !e.done ? ` (↻ not called yet — first due ${formatMissedDate(e.moved_from)})` : '')
         : e.kind === 'list' ? `💰 ${e.list_name} — Contact List call round`
         : `Follow up with ${e.client_name}`;
       row.innerHTML = `<span class="day-view-time">${escapeHtml(timeLabel)}</span><span class="day-view-label">${escapeHtml(titleLabel)}</span>`;
@@ -9487,6 +9502,11 @@ async function openEventForm(dateStr, existing, prefillClientId) {
     syncEfClientSearchLabel();
     efAddress.value = existing.address || '';
     efNotes.value = existing.notes || '';
+    efRolls.checked = !!existing.rolls;
+    efOpenedDate = existing.date;
+    efRollsInfo.textContent = existing.done ? '✓ Done — you called them.'
+      : existing.moved_from ? `↻ Not called yet — first due ${formatMissedDate(existing.moved_from)}, moved here.` : '';
+    efRollsInfo.style.display = efRollsInfo.textContent ? 'block' : 'none';
     efDeleteBtn.style.display = 'inline-block';
     const isVirtual = existing.meeting_type === 'virtual';
     efTypeVirtual.checked = isVirtual;
@@ -9503,6 +9523,9 @@ async function openEventForm(dateStr, existing, prefillClientId) {
     eventFormTitle.textContent = 'Add Event';
     efId.value = '';
     efDate.value = dateStr;
+    efRolls.checked = true;
+    efOpenedDate = null;
+    efRollsInfo.style.display = 'none';
     efClient.value = prefillClientId ? `client-${prefillClientId}` : '';
     syncEfClientSearchLabel();
     if (prefillClientId) efClient.dispatchEvent(new Event('change')); // fills the title/attendee-email the same way picking it by hand would
@@ -9510,13 +9533,40 @@ async function openEventForm(dateStr, existing, prefillClientId) {
     efTypePhysical.checked = true;
   }
   updateMeetingTypeUi();
+  syncEfRollsRow();
+  syncEfWeekendNote();
   eventFormOverlay.classList.add('show');
 }
+
+const efRollsRow = document.getElementById('efRollsRow');
+const efRolls = document.getElementById('efRolls');
+const efRollsInfo = document.getElementById('efRollsInfo');
+const efWeekendNote = document.getElementById('efWeekendNote');
+let efOpenedDate = null;   // the date an existing event had when opened
+
+// Saturday/Sunday name for a YYYY-MM-DD, or '' on a weekday.
+function weekendDayName(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  const day = new Date(y, m - 1, d).getDay();
+  return day === 6 ? 'Saturday' : day === 0 ? 'Sunday' : '';
+}
+function syncEfRollsRow() {
+  efRollsRow.style.display = efClient.value.startsWith('client-') ? 'block' : 'none';
+}
+function syncEfWeekendNote() {
+  const wk = weekendDayName(efDate.value);
+  efWeekendNote.textContent = wk ? `🏖 That's a ${wk} — a weekend.` : '';
+  efWeekendNote.style.display = wk ? 'block' : 'none';
+}
+efDate.addEventListener('change', syncEfWeekendNote);
+efDate.addEventListener('input', syncEfWeekendNote);
 
 document.getElementById('eventFormCloseBtn').addEventListener('click', () => eventFormOverlay.classList.remove('show'));
 document.getElementById('eventFormCancelBtn').addEventListener('click', () => eventFormOverlay.classList.remove('show'));
 
 efClient.addEventListener('change', () => {
+  syncEfRollsRow();
   if (efClient.value && !efTitle.value.trim()) {
     const opt = efClient.options[efClient.selectedIndex];
     const name = opt.dataset.name || opt.textContent;
@@ -9545,6 +9595,14 @@ eventForm.addEventListener('submit', async (e) => {
   // ignoring any submit that arrives while one is already in flight, is
   // the actual fix — not just cosmetic.
   if (eventFormSubmitting) return;
+
+  // A Saturday/Sunday pick asks first (only when the day is new -- not on
+  // every re-save of an event already sitting on that weekend day).
+  const weekendName = weekendDayName(efDate.value);
+  if (weekendName && efDate.value !== efOpenedDate) {
+    const when = formatMissedDate(efDate.value);
+    if (!confirm(`${when} is a ${weekendName} — a weekend.\n\nAre you sure you want this on a weekend?`)) return;
+  }
 
   const isVirtual = efTypeVirtual.checked;
   if (isVirtual) {
@@ -9580,6 +9638,7 @@ eventForm.addEventListener('submit', async (e) => {
     meeting_type: isVirtual ? 'virtual' : 'physical',
     meeting_provider: isVirtual ? efMeetingProvider.value : '',
     attendee_email: isVirtual ? efAttendeeEmail.value : '',
+    rolls: kind === 'client' ? efRolls.checked : false,
   };
   const id = efId.value;
   const url = id ? `/api/crm/events/${id}` : '/api/crm/events';
@@ -9755,7 +9814,8 @@ dialerSourceTodayBtn.addEventListener('click', () => runDialerSource(dialerSourc
   }
   loadDialerList(withPhones.map(i => ({
     name: i.client_name || i.title, phone: i.phone, clientId: i.client_id,
-    meta: [i.time ? formatTime12(i.time) : '', i.title, i.status === 'overdue' ? 'OVERDUE' : ''].filter(Boolean).join(' · '),
+    meta: [i.time ? formatTime12(i.time) : '', i.title, i.status === 'overdue' ? 'OVERDUE' : '',
+      i.moved_from ? `MISSED — first due ${formatMissedDate(i.moved_from)}` : ''].filter(Boolean).join(' · '),
   })));
 }));
 

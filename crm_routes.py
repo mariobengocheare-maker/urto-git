@@ -522,6 +522,7 @@ def crm_create_event():
             meeting_type=(data.get("meeting_type") or "physical").strip(),
             meeting_provider=(data.get("meeting_provider") or "").strip() or None,
             attendee_email=(data.get("attendee_email") or "").strip() or None,
+            rolls=(bool(data["rolls"]) if "rolls" in data and data["rolls"] is not None else None),
         )
     except RuntimeError as e:
         # create_virtual_meeting() raises this for anything meeting-
@@ -552,6 +553,7 @@ def crm_update_event(event_id):
             meeting_type=(data.get("meeting_type") or "physical").strip(),
             meeting_provider=(data.get("meeting_provider") or "").strip() or None,
             attendee_email=(data.get("attendee_email") or "").strip() or None,
+            rolls=(bool(data["rolls"]) if "rolls" in data and data["rolls"] is not None else None),
         )
     except RuntimeError as e:
         return jsonify({"error": str(e)}), 502
