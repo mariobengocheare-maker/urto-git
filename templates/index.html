@@ -8322,7 +8322,7 @@ async function openClientDetail(id) {
   // Zillow / Property Search for this client's address (same lookups as the
   // Dialer's buttons), using the Map's city/zip for a bare-street address.
   cdLookupAddress = crmAddressWithGeoZip(c) || null;
-  cdLookupCounty = c.county || 'miami_dade';
+  cdLookupCounty = countyFor(cdLookupAddress || c.address, c.county);
   document.getElementById('cdPropertyAppraiserBtn').textContent = propertySearchLabel(cdLookupCounty);
   document.getElementById('cdLookupRow').style.display = buildZillowUrl(cdLookupAddress) ? 'flex' : 'none';
   document.getElementById('cdLookupMsg').style.display = 'none';
@@ -11156,6 +11156,31 @@ function streetOnly(address) {
   return t.replace(/\s+/g, ' ').trim();
 }
 function countySite(key) { return COUNTY_SITES[key] || COUNTY_SITES.miami_dade; }
+// Which county's Property Appraiser an address belongs to. The address itself
+// wins when it's clearly in the Florida Keys (a Keys town, a Keys zip or
+// Overseas Hwy), so a Keys list dialed from a paste or a skip trace opens
+// Monroe's qPublic even though it isn't a Monroe Contact List (build order #244).
+// Otherwise the Contact List's county, else Miami-Dade.
+function addressIsInKeys(address) {
+  const a = String(address || '').toUpperCase();
+  if (!a.trim()) return false;
+  if (/\bKEY BISCAYNE\b/.test(a)) return false;
+  if (/(?:,|\bFL\.?)\s*(33001|33036|33037|3304[0-5]|3305[0-2]|33070)\b/.test(a)) return true;
+  if (/\s(33001|33036|33037|3304[0-5]|3305[0-2]|33070)(?:-\d{4})?\s*$/.test(a)) return true;
+  // A Miami-Dade / Broward zip at the end means it's not the Keys, even on a
+  // street named after a Keys town ("10 Marathon Ct, Miami FL 33176").
+  if (/(?:,|\bFL\.?)\s*3[34]\d{3}(?:-\d{4})?\s*$/.test(a) || /\s3[34]\d{3}(?:-\d{4})?\s*$/.test(a)) return false;
+  if (/\bOVERSEAS\s+(HWY|HIGHWAY)\b/.test(a)) return true;
+  // Town names only count in the city part (after the street), never as the
+  // street's own name.
+  const cityPart = a.includes(',') ? a.slice(a.indexOf(',') + 1) : a;
+  const towns = /\b(KEY WEST|KEY LARGO|KEY COLONY BEACH|ISLAMORADA|TAVERNIER|MARATHON|LAYTON|STOCK ISLAND|OCEAN REEF|MATECUMBE|PLANTATION KEY|WINDLEY KEY|LONG KEY|DUCK KEY|GRASSY KEY|CONCH KEY|BIG PINE KEY|LITTLE TORCH KEY|TORCH KEY|RAMROD KEY|SUMMERLAND KEY|CUDJOE KEY|SUGARLOAF KEY|BIG COPPITT KEY|ROCKLAND KEY|GEIGER KEY|NO NAME KEY|NORTH KEY LARGO|FLORIDA KEYS)\b(?!\s+(CT|COURT|ST|STREET|DR|DRIVE|AVE|AVENUE|RD|ROAD|LN|LANE|WAY|BLVD|TER|TERRACE|PL|PLACE|CIR|CIRCLE|PATH|TRL)\b)/;
+  return towns.test(cityPart);
+}
+function countyFor(address, county) {
+  if (addressIsInKeys(address)) return 'monroe';
+  return COUNTY_SITES[county] ? county : 'miami_dade';
+}
 function propertySearchLabel(key) { return '\u{1F3DB}\uFE0F ' + countySite(key).label + ' Property Search'; }
 
 const dialerZillowBtn = document.getElementById('dialerZillowBtn');
@@ -11174,7 +11199,7 @@ let dialerLookupCounty = 'miami_dade';
 // address is worth having Mario jump to the county's own record for too.
 function setDialerZillowAddress(address, county) {
   dialerLookupAddress = address || null;
-  dialerLookupCounty = COUNTY_SITES[county] ? county : 'miami_dade';
+  dialerLookupCounty = countyFor(address, county);
   dialerPropertyAppraiserBtn.textContent = propertySearchLabel(dialerLookupCounty);
   dialerZillowUrl = buildZillowUrl(address);
   dialerZillowBtn.style.display = dialerZillowUrl ? 'inline-block' : 'none';
