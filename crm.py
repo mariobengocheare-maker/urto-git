@@ -810,6 +810,7 @@ def _write_full_data_export(backup_dir: Path):
         "showing_stops": [dict(r) for r in conn.execute("SELECT * FROM showing_stops ORDER BY id").fetchall()],
         "skiptrace_results": [dict(r) for r in conn.execute("SELECT * FROM skiptrace_results ORDER BY id").fetchall()],
         "lead_tier_moves": [dict(r) for r in conn.execute("SELECT * FROM lead_tier_moves ORDER BY id").fetchall()],
+        "whiteboard_notes": [dict(r) for r in conn.execute("SELECT * FROM whiteboard_notes ORDER BY id").fetchall()],
         "activity_log": [dict(r) for r in conn.execute("SELECT * FROM activity_log ORDER BY id").fetchall()],
     }
     conn.close()
@@ -863,7 +864,7 @@ def import_full_data_export(data: dict) -> dict:
         "clients", "notes", "call_log", "dialer_calls", "contact_lists", "contact_list_members", "cre_units",
         "chess_pieces", "events", "document_types", "transactions", "transaction_documents",
         "lookup_stats", "text_presets", "text_sequences", "text_sequence_sends", "commission_entries", "eos_rocks", "waterfall_items",
-        "showing_days", "showing_stops", "skiptrace_results", "weekly_scorecards", "no_work_days", "deleted_clients", "trash", "lead_tier_moves", "activity_log",
+        "showing_days", "showing_stops", "skiptrace_results", "weekly_scorecards", "no_work_days", "deleted_clients", "trash", "lead_tier_moves", "whiteboard_notes", "activity_log",
     ]
     counts = {}
     try:
@@ -2487,6 +2488,25 @@ def init_db():
     # every item before it already is, and un-checking an earlier item
     # re-locks everything after it, so the "each step depends on the last"
     # premise can never be silently violated by completing out of order.
+    # Whiteboard (see build order #243): things Mario has to remember,
+    # written on a dry-erase board. x/y are the note's spot on the board
+    # (0-1, top-left), rot a small fixed tilt so it looks hand-placed.
+    # Erasing only sets erased_at -- nothing written is ever really lost,
+    # and Undo just clears it again.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS whiteboard_notes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            text TEXT NOT NULL,
+            color TEXT NOT NULL DEFAULT 'black',
+            x REAL NOT NULL DEFAULT 0.05,
+            y REAL NOT NULL DEFAULT 0.05,
+            rot REAL NOT NULL DEFAULT 0,
+            done_at TEXT,
+            erased_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+    """)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS waterfall_items (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6187,6 +6207,136 @@ def set_waterfall_item_completed(item_id: int, completed: bool) -> dict:
     conn.close()
     on_data_changed("waterfall item completion changed")
     return next((i for i in list_waterfall_items() if i["id"] == item_id), None)
+
+
+# ===================== Whiteboard =====================
+
+WHITEBOARD_COLORS = ("black", "blue", "red", "green")
+
+
+def _wb_clean_color(color):
+    return color if color in WHITEBOARD_COLORS else "black"
+
+
+def _wb_clamp(v, default):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return default
+    return max(0.0, min(0.92, v))
+
+
+def _wb_free_spot(conn):
+    """A spot on the board not already written on: the first open cell of a
+    3-column grid, top to bottom, else somewhere random."""
+    taken = [(r["x"], r["y"]) for r in conn.execute(
+        "SELECT x, y FROM whiteboard_notes WHERE erased_at IS NULL").fetchall()]
+    for row in range(7):
+        for col in range(3):
+            x, y = 0.04 + col * 0.32, 0.05 + row * 0.13
+            if all(abs(x - tx) > 0.24 or abs(y - ty) > 0.1 for tx, ty in taken):
+                return x, y
+    import random
+    return round(random.uniform(0.04, 0.68), 3), round(random.uniform(0.05, 0.82), 3)
+
+
+def list_whiteboard_notes() -> list:
+    conn = get_conn()
+    rows = conn.execute(
+        "SELECT * FROM whiteboard_notes WHERE erased_at IS NULL ORDER BY y, x, id").fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def add_whiteboard_note(text, color="black", x=None, y=None) -> dict:
+    import random
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("Write something first.")
+    now = _now().isoformat(timespec="seconds")
+    conn = get_conn()
+    if x is None or y is None:
+        x, y = _wb_free_spot(conn)
+    cur = conn.execute(
+        """INSERT INTO whiteboard_notes (text, color, x, y, rot, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (text[:600], _wb_clean_color(color), _wb_clamp(x, 0.05), _wb_clamp(y, 0.05),
+         round(random.uniform(-2.5, 2.5), 2), now, now),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM whiteboard_notes WHERE id = ?", (cur.lastrowid,)).fetchone()
+    conn.close()
+    on_data_changed("whiteboard note written", text[:80])
+    return dict(row)
+
+
+def update_whiteboard_note(note_id, text=None, color=None, x=None, y=None, done=None) -> dict:
+    """Changes only what's given. done=True checks it off, False un-checks."""
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM whiteboard_notes WHERE id = ?", (note_id,)).fetchone()
+    if not row:
+        conn.close()
+        return None
+    sets, vals = [], []
+    if text is not None:
+        text = text.strip()
+        if not text:
+            conn.close()
+            raise ValueError("Write something first.")
+        sets.append("text = ?"); vals.append(text[:600])
+    if color is not None:
+        sets.append("color = ?"); vals.append(_wb_clean_color(color))
+    if x is not None:
+        sets.append("x = ?"); vals.append(_wb_clamp(x, row["x"]))
+    if y is not None:
+        sets.append("y = ?"); vals.append(_wb_clamp(y, row["y"]))
+    if done is not None:
+        sets.append("done_at = ?")
+        vals.append((row["done_at"] or _now().isoformat(timespec="seconds")) if done else None)
+    if sets:
+        sets.append("updated_at = ?"); vals.append(_now().isoformat(timespec="seconds"))
+        conn.execute(f"UPDATE whiteboard_notes SET {', '.join(sets)} WHERE id = ?", (*vals, note_id))
+        conn.commit()
+    row = conn.execute("SELECT * FROM whiteboard_notes WHERE id = ?", (note_id,)).fetchone()
+    conn.close()
+    if sets:
+        what = "checked off" if done else ("un-checked" if done is False else "edited")
+        if text is None and color is None and done is None:
+            what = "moved"
+        on_data_changed(f"whiteboard note {what}", row["text"][:80])
+    return dict(row)
+
+
+def erase_whiteboard_notes(note_ids=None, done_only=False) -> list:
+    """Erases the given notes (or every checked-off one). Returns the ids
+    erased, for Undo. Rows are kept (erased_at), never deleted."""
+    conn = get_conn()
+    if done_only:
+        ids = [r["id"] for r in conn.execute(
+            "SELECT id FROM whiteboard_notes WHERE erased_at IS NULL AND done_at IS NOT NULL").fetchall()]
+    else:
+        ids = [int(i) for i in (note_ids or [])]
+    if ids:
+        now = _now().isoformat(timespec="seconds")
+        conn.executemany("UPDATE whiteboard_notes SET erased_at = ? WHERE id = ? AND erased_at IS NULL",
+                         [(now, i) for i in ids])
+        conn.commit()
+    conn.close()
+    if ids:
+        on_data_changed("whiteboard erased", f"{len(ids)} note{'s' if len(ids) != 1 else ''}")
+    return ids
+
+
+def unerase_whiteboard_notes(note_ids) -> int:
+    ids = [int(i) for i in (note_ids or [])]
+    if not ids:
+        return 0
+    conn = get_conn()
+    conn.executemany("UPDATE whiteboard_notes SET erased_at = NULL WHERE id = ?", [(i,) for i in ids])
+    conn.commit()
+    conn.close()
+    on_data_changed("whiteboard erase undone", f"{len(ids)} note{'s' if len(ids) != 1 else ''}")
+    return len(ids)
 
 
 # ===================== Daily call goal =====================

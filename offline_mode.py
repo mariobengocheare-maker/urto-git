@@ -60,11 +60,13 @@ SEG_TABLE = {
     "document_types": "document_types", "notes": "notes", "text_presets": "text_presets",
     "transaction_documents": "transaction_documents", "skiptrace_results": "skiptrace_results",
     "dialer_calls": "dialer_calls", "sequences": "text_sequences", "sends": "text_sequence_sends",
+    "whiteboard": "whiteboard_notes",
 }
 # Body keys that carry ids.
 BODY_KEY_TABLE = {
     "client_id": "clients", "client_ids": "clients", "list_id": "contact_lists",
     "list_ids": "contact_lists", "transaction_id": "transactions", "ordered_ids": "document_types",
+    "whiteboard_ids": "whiteboard_notes",
 }
 
 _OFFLINE_MSG = "This needs an internet connection. URTO is offline right now — try again once you're back online."
@@ -284,7 +286,7 @@ def _create_table(method: str, path: str):
     if last in ("clients", "contact_lists", "events", "cre_units", "showing_days", "stops",
                 "commission_entries", "waterfall_items", "pieces", "transactions",
                 "document_types", "notes", "text_presets", "dialer_calls",
-                "sequences", "sends"):
+                "sequences", "sends", "whiteboard"):
         return SEG_TABLE[last]
     return None
 

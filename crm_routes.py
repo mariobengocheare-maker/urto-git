@@ -1093,6 +1093,51 @@ def eos_update_rock(rock_key):
     return jsonify(rock)
 
 
+# ===================== Whiteboard =====================
+
+@crm_bp.route("/api/crm/whiteboard", methods=["GET"])
+def whiteboard_list():
+    return jsonify(crm.list_whiteboard_notes())
+
+
+@crm_bp.route("/api/crm/whiteboard", methods=["POST"])
+def whiteboard_add():
+    data = request.get_json(force=True) or {}
+    try:
+        return jsonify(crm.add_whiteboard_note(
+            data.get("text"), data.get("color") or "black", data.get("x"), data.get("y")))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@crm_bp.route("/api/crm/whiteboard/<int:note_id>", methods=["PUT"])
+def whiteboard_update(note_id):
+    data = request.get_json(force=True) or {}
+    try:
+        note = crm.update_whiteboard_note(
+            note_id, text=data.get("text"), color=data.get("color"),
+            x=data.get("x"), y=data.get("y"),
+            done=(bool(data["done"]) if "done" in data and data["done"] is not None else None))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    if not note:
+        abort(404)
+    return jsonify(note)
+
+
+@crm_bp.route("/api/crm/whiteboard/erase", methods=["POST"])
+def whiteboard_erase():
+    data = request.get_json(force=True) or {}
+    ids = crm.erase_whiteboard_notes(data.get("whiteboard_ids"), done_only=bool(data.get("done_only")))
+    return jsonify({"erased": ids})
+
+
+@crm_bp.route("/api/crm/whiteboard/unerase", methods=["POST"])
+def whiteboard_unerase():
+    data = request.get_json(force=True) or {}
+    return jsonify({"restored": crm.unerase_whiteboard_notes(data.get("whiteboard_ids"))})
+
+
 # ===================== Waterfall to-do =====================
 
 @crm_bp.route("/api/crm/waterfall_items", methods=["GET"])

@@ -2039,6 +2039,150 @@
     .map-panel { position: relative; top: auto; right: auto; width: auto; max-height: none; margin-top: 12px; }
     .map-below { grid-template-columns: 1fr; }
   }
+
+  /* ===================== Whiteboard (build order #243) ===================== */
+  @font-face {
+    font-family: 'URTO Marker';
+    src: url('/static/vendor/fonts/permanent-marker.woff2') format('woff2');
+    font-weight: 400; font-style: normal; font-display: swap;
+  }
+  .wb-help { max-width: 760px; }
+  .wb-frame {
+    position: relative; padding: 14px 14px 0;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #e9edf1 0%, #b8c0c8 38%, #d7dde3 62%, #9ba4ad 100%);
+    box-shadow: 0 18px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.8), inset 0 -2px 3px rgba(0,0,0,.25);
+  }
+  .wb-board {
+    position: relative; aspect-ratio: 16 / 10; overflow: hidden;
+    container-type: inline-size;
+    border-radius: 3px; cursor: crosshair;
+    background:
+      linear-gradient(115deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.75) 18%, rgba(255,255,255,0) 34%),
+      linear-gradient(180deg, #ffffff 0%, #f6f8fa 55%, #eef1f4 100%);
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), inset 0 3px 8px rgba(0,0,0,.12), inset 0 -2px 6px rgba(0,0,0,.06);
+  }
+  .wb-ghost {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse 22% 9% at 24% 30%, rgba(90,100,115,.055), transparent 70%),
+      radial-gradient(ellipse 18% 7% at 71% 62%, rgba(40,70,160,.045), transparent 70%),
+      radial-gradient(ellipse 26% 6% at 46% 84%, rgba(90,100,115,.05), transparent 70%),
+      radial-gradient(ellipse 14% 10% at 85% 18%, rgba(170,40,40,.035), transparent 70%),
+      radial-gradient(ellipse 30% 4% at 60% 41%, rgba(90,100,115,.035), transparent 70%);
+  }
+  .wb-empty {
+    position: absolute; left: 50%; top: 46%; transform: translate(-50%,-50%) rotate(-2deg);
+    font-family: 'URTO Marker', 'Comic Sans MS', cursive; color: rgba(60,70,85,.22);
+    font-size: clamp(20px, 4cqw, 44px); pointer-events: none; white-space: nowrap;
+  }
+  .wb-note {
+    position: absolute; max-width: 31%; padding: 2px 6px 4px;
+    font-family: 'URTO Marker', 'Comic Sans MS', cursive;
+    font-size: clamp(15px, 2.15cqw, 28px); line-height: 1.18; letter-spacing: .01em;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+    transform: rotate(var(--rot, 0deg)); cursor: grab; user-select: none; touch-action: none;
+    border-radius: 6px; transition: box-shadow .15s, opacity .4s, filter .4s;
+    animation: wbWrite .45s ease-out backwards;
+  }
+  .wb-note .wb-text {
+    position: relative; display: inline;
+    opacity: .93; text-shadow: 0 0 .6px currentColor, .4px .3px 0 rgba(0,0,0,.08);
+    -webkit-text-stroke: .25px currentColor;
+  }
+  .wb-note:hover { box-shadow: 0 0 0 1px rgba(30,40,60,.10); }
+  .wb-note.selected { box-shadow: 0 0 0 1.5px rgba(30,60,140,.35); background: rgba(30,60,140,.03); }
+  .wb-note.dragging { cursor: grabbing; box-shadow: 0 6px 16px rgba(0,0,0,.18); background: rgba(255,255,255,.6); z-index: 5; transition: none; animation: none; }
+  .wb-note.done .wb-text { opacity: .42; }
+  .wb-note.done::after {
+    content: ''; position: absolute; left: -3%; right: -3%; top: 50%; height: .16em;
+    background: currentColor; border-radius: .1em; opacity: .85;
+    transform: rotate(-4deg); transform-origin: left center;
+    animation: wbStrike .35s ease-out backwards;
+  }
+  .wb-note.erasing { animation: wbErase .5s ease-in forwards; }
+  @keyframes wbWrite { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  @keyframes wbStrike { from { right: 103%; } }
+  @keyframes wbErase { to { opacity: 0; filter: blur(5px); transform: rotate(var(--rot, 0deg)) translateX(12px) scale(.96); } }
+  .wb-editor {
+    position: absolute; width: 31%; min-width: 160px; z-index: 6; resize: none; overflow: hidden;
+    font-family: 'URTO Marker', 'Comic Sans MS', cursive; font-size: clamp(15px, 2.15cqw, 28px); line-height: 1.18;
+    background: rgba(255,255,255,.7); border: 1.5px dashed rgba(30,60,140,.35); border-radius: 6px;
+    padding: 2px 6px; outline: none; box-shadow: none; margin: 0;
+  }
+  .wb-note .wb-editor { position: static; width: 100%; min-width: 0; font-size: inherit; display: block; }
+  .wb-toolbar {
+    position: absolute; z-index: 7; display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+    padding: 5px; border-radius: 10px; background: rgba(13,24,44,.94);
+    box-shadow: 0 8px 22px rgba(0,0,0,.35); cursor: default; max-width: calc(100% - 8px);
+  }
+  .wb-toolbar button { padding: 5px 9px; font-size: .78rem; min-height: 0; margin: 0; }
+  .wb-tool-colors { display: inline-flex; gap: 4px; padding: 0 4px; }
+  .wb-dot { width: 20px; height: 20px; padding: 0 !important; border-radius: 50%; border: 2px solid rgba(255,255,255,.75) !important; }
+  .wb-dot.on { box-shadow: 0 0 0 2px #e0b93c; }
+  .wb-dot[data-color="black"] { background: #1c1f24 !important; }
+  .wb-dot[data-color="blue"] { background: #1546b8 !important; }
+  .wb-dot[data-color="red"] { background: #c5202a !important; }
+  .wb-dot[data-color="green"] { background: #17803a !important; }
+  .wb-tray {
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    margin: 0 -14px; padding: 10px 18px 10px;
+    background: linear-gradient(180deg, #8f98a2 0%, #d3d9df 30%, #aeb6be 70%, #7f8891 100%);
+    border-radius: 0 0 10px 10px; border-top: 1px solid rgba(0,0,0,.25);
+    box-shadow: inset 0 2px 3px rgba(0,0,0,.18);
+  }
+  .wb-markers { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .wb-marker {
+    position: relative; display: flex; align-items: center; height: 24px; width: 138px; padding: 0 !important;
+    background: none !important; border: 0 !important; box-shadow: none !important; margin: 0;
+    transition: transform .15s; filter: drop-shadow(0 3px 2px rgba(0,0,0,.35));
+  }
+  .wb-marker:hover { transform: translateY(-2px); }
+  .wb-marker.on { transform: translateY(-7px) rotate(-2deg); filter: drop-shadow(0 7px 5px rgba(0,0,0,.35)); }
+  .wb-marker-cap { width: 34%; height: 100%; border-radius: 7px 3px 3px 7px; background: var(--mk); box-shadow: inset 0 -4px 5px rgba(0,0,0,.28), inset 0 3px 3px rgba(255,255,255,.28); }
+  .wb-marker-body {
+    position: relative; flex: 1; height: 86%; display: flex; align-items: center; gap: 5px; padding-left: 6px;
+    background: linear-gradient(180deg, #fafafa, #d9dde1); border-radius: 0 3px 3px 0;
+    box-shadow: inset 0 -3px 4px rgba(0,0,0,.12);
+  }
+  .wb-marker-band { width: 9px; height: 100%; background: var(--mk); opacity: .9; }
+  .wb-marker-label { font: 700 8.5px/1 Arial, sans-serif; letter-spacing: .06em; color: #333; white-space: nowrap; }
+  .wb-marker-tip { width: 7px; height: 52%; background: #3a3f45; border-radius: 0 3px 3px 0; }
+  .wb-marker[data-color="black"] { --mk: #1c1f24; }
+  .wb-marker[data-color="blue"] { --mk: #1546b8; }
+  .wb-marker[data-color="red"] { --mk: #c5202a; }
+  .wb-marker[data-color="green"] { --mk: #17803a; }
+  .wb-eraser {
+    display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 12px 0 0 !important; height: 34px;
+    background: linear-gradient(180deg, #3a4a63, #1f2a3c) !important; color: #e8edf3 !important;
+    border: 0 !important; border-radius: 6px; overflow: hidden; font-size: .8rem; box-shadow: 0 3px 4px rgba(0,0,0,.35);
+  }
+  .wb-eraser:disabled { opacity: .55; cursor: default; }
+  .wb-eraser-felt { width: 26px; height: 100%; background: repeating-linear-gradient(90deg, #4b4f55 0 2px, #3c4046 2px 4px); }
+  .wb-write-row { display: flex; gap: 10px; margin-top: 16px; align-items: flex-start; }
+  .wb-write-row textarea { flex: 1; min-height: 42px; resize: vertical; margin: 0; }
+  .wb-write-row button { margin: 0; white-space: nowrap; }
+  .wb-toast {
+    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 60;
+    display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 10px;
+    background: rgba(13,24,44,.96); color: #e8edf3; box-shadow: 0 10px 28px rgba(0,0,0,.4); font-size: .9rem;
+    max-width: calc(100vw - 32px);
+  }
+  .wb-toast button { margin: 0; padding: 4px 10px; font-size: .8rem; }
+  @media (max-width: 700px) {
+    .wb-frame { padding: 10px 10px 0; }
+    .wb-board { aspect-ratio: auto; min-height: 62vh; padding: 16px 12px 22px; cursor: text; }
+    .wb-notes { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+    .wb-note { position: relative; left: auto !important; top: auto !important; max-width: 100%; font-size: 21px; touch-action: auto; cursor: pointer; }
+    .wb-editor { font-size: 21px; }
+    .wb-empty { font-size: 26px; white-space: normal; text-align: center; width: 90%; }
+    .wb-tray { margin: 0 -10px; padding: 10px 12px; }
+    .wb-markers { gap: 6px; }
+    .wb-marker { width: 74px; height: 22px; }
+    .wb-marker-label { display: none; }
+    .wb-eraser { width: 100%; justify-content: flex-start; }
+    .wb-write-row { flex-direction: column; align-items: stretch; }
+  }
 </style>
 </head>
 <body class="{{ 'space-mode' if not hosted else '' }}">
@@ -2090,6 +2234,7 @@
   <button class="tab-btn" id="tabTxnBtn">Transactions</button>
   <button class="tab-btn" id="tabShowingBtn">ShowingDay</button>
   <button class="tab-btn" id="tabEosBtn">EOS &amp; Rocks</button>
+  <button class="tab-btn" id="tabWhiteboardBtn">Whiteboard</button>
   <button class="tab-btn" id="tabCommissionBtn">Commissions</button>
 </div>
 
@@ -2900,6 +3045,53 @@
       <button id="waterfallAddBtn">Add Step</button>
     </div>
   </div>
+</section>
+
+<section id="whiteboardSection" style="display:none">
+  <h1>Whiteboard</h1>
+  <p class="sub wb-help">Things you have to remember. Pick a marker, then click anywhere on the board to write (Enter to finish). Click a note to check it off, change its color or erase it, double-click to edit, and drag it to move it.</p>
+  <div class="wb-frame">
+    <div class="wb-board" id="wbBoard">
+      <div class="wb-ghost" aria-hidden="true"></div>
+      <div class="wb-empty" id="wbEmpty">Click anywhere to write…</div>
+      <div class="wb-notes" id="wbNotes"></div>
+      <div class="wb-toolbar" id="wbToolbar" style="display:none">
+        <button type="button" data-act="done" id="wbDoneBtn">✓ Check off</button>
+        <button type="button" data-act="edit">✏️ Edit</button>
+        <span class="wb-tool-colors">
+          <button type="button" class="wb-dot" data-act="color" data-color="black" title="Black"></button>
+          <button type="button" class="wb-dot" data-act="color" data-color="blue" title="Blue"></button>
+          <button type="button" class="wb-dot" data-act="color" data-color="red" title="Red"></button>
+          <button type="button" class="wb-dot" data-act="color" data-color="green" title="Green"></button>
+        </span>
+        <button type="button" data-act="erase">🧽 Erase</button>
+      </div>
+    </div>
+    <div class="wb-tray">
+      <div class="wb-markers" id="wbMarkers">
+        <button type="button" class="wb-marker" data-color="black" title="Black marker" aria-label="Black marker">
+          <span class="wb-marker-cap"></span><span class="wb-marker-body"><span class="wb-marker-band"></span><span class="wb-marker-label">DRY ERASE</span></span><span class="wb-marker-tip"></span>
+        </button>
+        <button type="button" class="wb-marker" data-color="blue" title="Blue marker" aria-label="Blue marker">
+          <span class="wb-marker-cap"></span><span class="wb-marker-body"><span class="wb-marker-band"></span><span class="wb-marker-label">DRY ERASE</span></span><span class="wb-marker-tip"></span>
+        </button>
+        <button type="button" class="wb-marker" data-color="red" title="Red marker" aria-label="Red marker">
+          <span class="wb-marker-cap"></span><span class="wb-marker-body"><span class="wb-marker-band"></span><span class="wb-marker-label">DRY ERASE</span></span><span class="wb-marker-tip"></span>
+        </button>
+        <button type="button" class="wb-marker" data-color="green" title="Green marker" aria-label="Green marker">
+          <span class="wb-marker-cap"></span><span class="wb-marker-body"><span class="wb-marker-band"></span><span class="wb-marker-label">DRY ERASE</span></span><span class="wb-marker-tip"></span>
+        </button>
+      </div>
+      <button type="button" class="wb-eraser" id="wbWipeDoneBtn" title="Wipe off everything you've checked off">
+        <span class="wb-eraser-felt"></span><span class="wb-eraser-text">Erase checked-off (<b id="wbDoneCount">0</b>)</span>
+      </button>
+    </div>
+  </div>
+  <div class="wb-write-row">
+    <textarea id="wbWriteInput" rows="1" placeholder="Write something to remember…"></textarea>
+    <button type="button" id="wbWriteBtn">✏️ Write it on the board</button>
+  </div>
+  <div class="wb-toast" id="wbToast" style="display:none"></div>
 </section>
 
 <section id="commissionSection" style="display:none">
@@ -5049,6 +5241,7 @@ const tabShowingBtn = document.getElementById('tabShowingBtn');
 const tabMapBtn = document.getElementById('tabMapBtn');
 const tabEosBtn = document.getElementById('tabEosBtn');
 const tabCommissionBtn = document.getElementById('tabCommissionBtn');
+const tabWhiteboardBtn = document.getElementById('tabWhiteboardBtn');
 const homeSection = HOSTED ? null : document.getElementById('homeSection');
 const lookupSection = HOSTED ? null : document.getElementById('lookupSection');
 const crmSection = document.getElementById('crmSection');
@@ -5058,6 +5251,7 @@ const showingSection = document.getElementById('showingSection');
 const mapSection = document.getElementById('mapSection');
 const eosSection = document.getElementById('eosSection');
 const commissionSection = document.getElementById('commissionSection');
+const whiteboardSection = document.getElementById('whiteboardSection');
 
 const TOP_TABS = HOSTED ? [
   { key: 'crm', btn: tabCrmBtn, section: crmSection, onShow: () => { loadClients(); refreshBackupStatus(); checkDataHealth(); } },
@@ -5066,6 +5260,7 @@ const TOP_TABS = HOSTED ? [
   { key: 'txn', btn: tabTxnBtn, section: txnSection, onShow: () => { showTxnListView(); } },
   { key: 'showing', btn: tabShowingBtn, section: showingSection, onShow: () => { initShowingDayTab(); } },
   { key: 'eos', btn: tabEosBtn, section: eosSection, onShow: () => { initEosTab(); } },
+  { key: 'whiteboard', btn: tabWhiteboardBtn, section: whiteboardSection, onShow: () => { initWhiteboardTab(); } },
   { key: 'commission', btn: tabCommissionBtn, section: commissionSection, onShow: () => { initCommissionTab(); } },
 ] : [
   { key: 'home', btn: document.getElementById('tabHomeBtn'), section: homeSection, onShow: null },
@@ -5076,6 +5271,7 @@ const TOP_TABS = HOSTED ? [
   { key: 'txn', btn: tabTxnBtn, section: txnSection, onShow: () => { showTxnListView(); } },
   { key: 'showing', btn: tabShowingBtn, section: showingSection, onShow: () => { initShowingDayTab(); } },
   { key: 'eos', btn: tabEosBtn, section: eosSection, onShow: () => { initEosTab(); } },
+  { key: 'whiteboard', btn: tabWhiteboardBtn, section: whiteboardSection, onShow: () => { initWhiteboardTab(); } },
   { key: 'commission', btn: tabCommissionBtn, section: commissionSection, onShow: () => { initCommissionTab(); } },
 ];
 
@@ -9676,6 +9872,351 @@ efDeleteBtn.addEventListener('click', async () => {
   await fetch(`/api/crm/events/${efId.value}`, { method: 'DELETE' });
   eventFormOverlay.classList.remove('show');
   renderCalendar();
+});
+
+/* ===================== Whiteboard (build order #243) ===================== */
+const wbBoard = document.getElementById('wbBoard');
+const wbNotesEl = document.getElementById('wbNotes');
+const wbEmpty = document.getElementById('wbEmpty');
+const wbToolbar = document.getElementById('wbToolbar');
+const wbDoneBtn = document.getElementById('wbDoneBtn');
+const wbWriteInput = document.getElementById('wbWriteInput');
+const wbWriteBtn = document.getElementById('wbWriteBtn');
+const wbWipeDoneBtn = document.getElementById('wbWipeDoneBtn');
+const wbDoneCount = document.getElementById('wbDoneCount');
+const wbToast = document.getElementById('wbToast');
+const WB_COLORS = { black: '#1c1f24', blue: '#1546b8', red: '#c5202a', green: '#17803a' };
+let wbNotes = [];
+let wbSelectedId = null;
+let wbLoadToken = 0;
+let wbDrag = null;
+let wbToastTimer = null;
+let wbColor = 'black';
+try { wbColor = localStorage.getItem('urtoWbColor') || 'black'; } catch (e) { /* ignore */ }
+if (!WB_COLORS[wbColor]) wbColor = 'black';
+
+function wbListMode() { return window.matchMedia('(max-width: 700px)').matches; }
+
+async function wbApi(url, method, body) {
+  const opts = method ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) } : undefined;
+  const res = await fetch(url, opts);
+  let data = {};
+  try { data = await res.json(); } catch (e) { /* not JSON */ }
+  if (!res.ok || (data && data.error)) throw new Error((data && data.error) || `the server answered ${res.status}`);
+  return data;
+}
+
+function wbSyncMarkers() {
+  document.querySelectorAll('#wbMarkers .wb-marker').forEach((m) => m.classList.toggle('on', m.dataset.color === wbColor));
+}
+
+async function initWhiteboardTab() {
+  wbSyncMarkers();
+  await loadWhiteboard();
+}
+
+async function loadWhiteboard() {
+  const token = ++wbLoadToken;
+  try {
+    const list = await wbApi('/api/crm/whiteboard');
+    if (token !== wbLoadToken) return;
+    wbNotes = Array.isArray(list) ? list : [];
+    renderWhiteboard();
+  } catch (e) {
+    if (token === wbLoadToken) wbShowToast(`Couldn't load the whiteboard — ${e.message}`);
+  }
+}
+
+function renderWhiteboard(flashId) {
+  wbNotesEl.innerHTML = '';
+  const sorted = [...wbNotes].sort((a, b) => (a.y - b.y) || (a.x - b.x) || (a.id - b.id));
+  for (const n of sorted) {
+    const el = document.createElement('div');
+    el.className = 'wb-note' + (n.done_at ? ' done' : '') + (n.id === wbSelectedId ? ' selected' : '');
+    if (n.id !== flashId) el.style.animation = 'none';
+    el.dataset.id = n.id;
+    el.style.left = `${n.x * 100}%`;
+    el.style.top = `${n.y * 100}%`;
+    el.style.setProperty('--rot', `${n.rot || 0}deg`);
+    el.style.color = WB_COLORS[n.color] || WB_COLORS.black;
+    el.title = `Written ${formatNoteTime(n.created_at)}` + (n.done_at ? ` · checked off ${formatNoteTime(n.done_at)}` : '');
+    el.innerHTML = `<span class="wb-text">${escapeHtml(n.text)}</span>`;
+    wbNotesEl.appendChild(el);
+  }
+  wbEmpty.style.display = wbNotes.length ? 'none' : 'block';
+  wbEmpty.textContent = wbListMode() ? 'Write something below…' : 'Click anywhere to write…';
+  const done = wbNotes.filter((n) => n.done_at).length;
+  wbDoneCount.textContent = done;
+  wbWipeDoneBtn.disabled = !done;
+  if (wbSelectedId && wbNotes.some((n) => n.id === wbSelectedId)) wbShowToolbar(wbSelectedId);
+  else wbHideToolbar();
+}
+
+function wbNoteEl(id) { return wbNotesEl.querySelector(`.wb-note[data-id="${id}"]`); }
+
+function wbShowToolbar(id) {
+  const n = wbNotes.find((x) => x.id === id);
+  const el = wbNoteEl(id);
+  if (!n || !el) { wbHideToolbar(); return; }
+  wbSelectedId = id;
+  wbNotesEl.querySelectorAll('.wb-note.selected').forEach((x) => x.classList.remove('selected'));
+  el.classList.add('selected');
+  wbDoneBtn.textContent = n.done_at ? '↩ Un-check' : '✓ Check off';
+  wbToolbar.querySelectorAll('.wb-dot').forEach((d) => d.classList.toggle('on', d.dataset.color === n.color));
+  wbToolbar.style.display = 'flex';
+  const bw = wbBoard.clientWidth, tw = wbToolbar.offsetWidth, th = wbToolbar.offsetHeight;
+  const er = el.getBoundingClientRect(), br = wbBoard.getBoundingClientRect();
+  let top = er.top - br.top - th - 8;
+  if (top < 4) top = er.bottom - br.top + 8;
+  let left = Math.min(Math.max(4, er.left - br.left), Math.max(4, bw - tw - 4));
+  wbToolbar.style.top = `${top}px`;
+  wbToolbar.style.left = `${left}px`;
+}
+
+function wbHideToolbar() {
+  wbSelectedId = null;
+  wbToolbar.style.display = 'none';
+  wbNotesEl.querySelectorAll('.wb-note.selected').forEach((x) => x.classList.remove('selected'));
+}
+
+function wbShowToast(msg, undo) {
+  clearTimeout(wbToastTimer);
+  wbToast.innerHTML = `<span>${escapeHtml(msg)}</span>`;
+  if (undo) {
+    const b = document.createElement('button');
+    b.textContent = '↩ Undo';
+    b.addEventListener('click', async () => { wbToast.style.display = 'none'; await undo(); });
+    wbToast.appendChild(b);
+  }
+  wbToast.style.display = 'flex';
+  wbToastTimer = setTimeout(() => { wbToast.style.display = 'none'; }, undo ? 8000 : 5000);
+}
+
+function wbAutosize(ta) {
+  ta.style.height = 'auto';
+  ta.style.height = `${ta.scrollHeight + 2}px`;
+}
+
+// A blank spot on the board: write right there, in the marker you picked.
+function wbOpenNewEditor(x, y) {
+  wbCloseEditors();
+  const ta = document.createElement('textarea');
+  ta.className = 'wb-editor';
+  ta.rows = 1;
+  ta.style.left = `${x * 100}%`;
+  ta.style.top = `${y * 100}%`;
+  ta.style.color = WB_COLORS[wbColor];
+  ta.placeholder = 'Write…';
+  wbBoard.appendChild(ta);
+  wbAutosize(ta);
+  ta.focus();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    const text = ta.value.trim();
+    ta.remove();
+    if (!save || !text) return;
+    await wbWrite(text, x, y);
+  };
+  ta.addEventListener('input', () => wbAutosize(ta));
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  });
+  ta.addEventListener('blur', () => finish(true));
+}
+
+function wbCloseEditors() {
+  wbBoard.querySelectorAll('.wb-editor').forEach((ta) => ta.blur());
+}
+
+async function wbWrite(text, x, y) {
+  try {
+    const body = { text, color: wbColor };
+    if (x != null && y != null) { body.x = x; body.y = y; }
+    const note = await wbApi('/api/crm/whiteboard', 'POST', body);
+    wbNotes.push(note);
+    renderWhiteboard(note.id);
+    return true;
+  } catch (e) {
+    wbShowToast(`Couldn't write that — ${e.message}`);
+    return false;
+  }
+}
+
+function wbEditNote(id) {
+  const n = wbNotes.find((x) => x.id === id);
+  const el = wbNoteEl(id);
+  if (!n || !el) return;
+  wbHideToolbar();
+  wbCloseEditors();
+  const ta = document.createElement('textarea');
+  ta.className = 'wb-editor';
+  ta.value = n.text;
+  ta.style.color = WB_COLORS[n.color] || WB_COLORS.black;
+  el.innerHTML = '';
+  el.appendChild(ta);
+  el.style.touchAction = 'auto';
+  wbAutosize(ta);
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    const text = ta.value.trim();
+    if (!save || !text || text === n.text) { renderWhiteboard(); return; }
+    await wbUpdate(id, { text });
+  };
+  ta.addEventListener('input', () => wbAutosize(ta));
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  });
+  ta.addEventListener('blur', () => finish(true));
+}
+
+async function wbUpdate(id, changes) {
+  const n = wbNotes.find((x) => x.id === id);
+  const before = n ? { ...n } : null;
+  if (n) {
+    if ('done' in changes) n.done_at = changes.done ? (n.done_at || new Date().toISOString()) : null;
+    for (const k of ['text', 'color', 'x', 'y']) if (k in changes) n[k] = changes[k];
+    renderWhiteboard();
+  }
+  try {
+    const saved = await wbApi(`/api/crm/whiteboard/${id}`, 'PUT', changes);
+    const i = wbNotes.findIndex((x) => x.id === id);
+    if (i >= 0) { wbNotes[i] = saved; renderWhiteboard(); }
+  } catch (e) {
+    if (n && before) { Object.assign(n, before); renderWhiteboard(); }
+    wbShowToast(`That didn't save — ${e.message}`);
+  }
+}
+
+async function wbErase(ids, doneOnly) {
+  const targets = doneOnly ? wbNotes.filter((n) => n.done_at).map((n) => n.id) : ids;
+  if (!targets.length) return;
+  wbHideToolbar();
+  targets.forEach((id) => { const el = wbNoteEl(id); if (el) el.classList.add('erasing'); });
+  try {
+    const out = await wbApi('/api/crm/whiteboard/erase', 'POST', doneOnly ? { done_only: true } : { whiteboard_ids: targets });
+    const erased = out.erased || targets;
+    setTimeout(() => {
+      wbNotes = wbNotes.filter((n) => !erased.includes(n.id));
+      renderWhiteboard();
+    }, 450);
+    const label = erased.length === 1 ? 'Erased.' : `Erased ${erased.length} notes.`;
+    wbShowToast(label, async () => {
+      try {
+        await wbApi('/api/crm/whiteboard/unerase', 'POST', { whiteboard_ids: erased });
+        await loadWhiteboard();
+      } catch (e) { wbShowToast(`Couldn't undo — ${e.message}`); }
+    });
+  } catch (e) {
+    targets.forEach((id) => { const el = wbNoteEl(id); if (el) el.classList.remove('erasing'); });
+    wbShowToast(`Couldn't erase — ${e.message}`);
+  }
+}
+
+// Press on a note: drag to move it (on a wide screen), or a plain click
+// selects it and shows its toolbar.
+wbBoard.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  const el = e.target.closest('.wb-note');
+  if (!el || e.target.closest('.wb-editor')) return;
+  wbDrag = {
+    el, id: Number(el.dataset.id), sx: e.clientX, sy: e.clientY,
+    left: el.offsetLeft, top: el.offsetTop, moved: false, canMove: !wbListMode(),
+  };
+});
+window.addEventListener('pointermove', (e) => {
+  if (!wbDrag || !wbDrag.canMove) return;
+  const dx = e.clientX - wbDrag.sx, dy = e.clientY - wbDrag.sy;
+  if (!wbDrag.moved && Math.hypot(dx, dy) < 5) return;
+  if (!wbDrag.moved) {
+    wbDrag.moved = true;
+    wbDrag.el.classList.add('dragging');
+    wbToolbar.style.display = 'none';
+  }
+  const maxL = wbBoard.clientWidth - wbDrag.el.offsetWidth;
+  const maxT = wbBoard.clientHeight - wbDrag.el.offsetHeight;
+  wbDrag.el.style.left = `${Math.max(0, Math.min(maxL, wbDrag.left + dx))}px`;
+  wbDrag.el.style.top = `${Math.max(0, Math.min(maxT, wbDrag.top + dy))}px`;
+});
+window.addEventListener('pointerup', () => {
+  const d = wbDrag;
+  wbDrag = null;
+  if (!d) return;
+  if (d.moved) {
+    d.el.classList.remove('dragging');
+    const x = Math.round((d.el.offsetLeft / wbBoard.clientWidth) * 1000) / 1000;
+    const y = Math.round((d.el.offsetTop / wbBoard.clientHeight) * 1000) / 1000;
+    d.el.dataset.justDragged = '1';
+    wbUpdate(d.id, { x, y });
+    return;
+  }
+  if (wbSelectedId === d.id) wbHideToolbar();
+  else wbShowToolbar(d.id);
+});
+window.addEventListener('pointercancel', () => {
+  if (wbDrag && wbDrag.moved) renderWhiteboard();
+  wbDrag = null;
+});
+wbBoard.addEventListener('dblclick', (e) => {
+  const el = e.target.closest('.wb-note');
+  if (el) { e.preventDefault(); wbEditNote(Number(el.dataset.id)); }
+});
+wbBoard.addEventListener('click', (e) => {
+  if (e.target.closest('.wb-note') || e.target.closest('.wb-toolbar') || e.target.closest('.wb-editor')) return;
+  if (wbSelectedId) { wbHideToolbar(); return; }
+  if (wbBoard.querySelector('.wb-editor')) return;
+  if (wbListMode()) { wbWriteInput.focus(); return; }
+  const r = wbBoard.getBoundingClientRect();
+  const x = Math.max(0, Math.min(0.9, (e.clientX - r.left) / r.width - 0.01));
+  const y = Math.max(0, Math.min(0.9, (e.clientY - r.top) / r.height - 0.03));
+  wbOpenNewEditor(Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000);
+});
+wbToolbar.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || !wbSelectedId) return;
+  const id = wbSelectedId;
+  const n = wbNotes.find((x) => x.id === id);
+  if (!n) return;
+  const act = b.dataset.act;
+  if (act === 'done') wbUpdate(id, { done: !n.done_at });
+  else if (act === 'edit') wbEditNote(id);
+  else if (act === 'color') wbUpdate(id, { color: b.dataset.color });
+  else if (act === 'erase') wbErase([id], false);
+});
+document.querySelectorAll('#wbMarkers .wb-marker').forEach((m) => {
+  m.addEventListener('click', () => {
+    wbColor = m.dataset.color;
+    try { localStorage.setItem('urtoWbColor', wbColor); } catch (e) { /* ignore */ }
+    wbSyncMarkers();
+    wbWriteInput.style.color = WB_COLORS[wbColor];
+  });
+});
+wbWipeDoneBtn.addEventListener('click', () => wbErase([], true));
+async function wbWriteFromInput() {
+  const text = wbWriteInput.value.trim();
+  if (!text) { wbWriteInput.focus(); return; }
+  wbWriteBtn.disabled = true;
+  const ok = await wbWrite(text);
+  wbWriteBtn.disabled = false;
+  if (ok) { wbWriteInput.value = ''; wbAutosize(wbWriteInput); }
+}
+wbWriteBtn.addEventListener('click', wbWriteFromInput);
+wbWriteInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); wbWriteFromInput(); }
+});
+wbWriteInput.addEventListener('input', () => wbAutosize(wbWriteInput));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && wbSelectedId && whiteboardSection.style.display === 'block') wbHideToolbar();
+});
+window.addEventListener('resize', () => {
+  if (whiteboardSection.style.display === 'block' && wbSelectedId) wbShowToolbar(wbSelectedId);
 });
 
 /* ===================== Dialer ===================== */
