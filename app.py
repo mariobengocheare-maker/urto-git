@@ -114,7 +114,7 @@ def hosted_setup():
     )
 
 
-_UNGATED_ENDPOINTS = {"hosted_setup", "static", "heartbeat", "shutdown", "api_version", "api_check_update", "api_update_log"}
+_UNGATED_ENDPOINTS = {"hosted_setup", "static", "heartbeat", "shutdown", "api_version", "api_check_update", "api_update_log", "zillow_zpid_local"}
 
 
 @app.before_request
@@ -136,7 +136,7 @@ def _require_hosted_setup():
 # shown alongside it is NOT hand-typed (that used to drift out of sync with
 # reality) — see _get_last_updated_display() below, which reads the real
 # install moment straight off whatever PC is actually running this.
-APP_VERSION = "2.82.7"
+APP_VERSION = "2.82.8"
 
 LAST_UPDATED_MARKER = Path(__file__).parent / "last_updated.txt"
 
@@ -1051,6 +1051,16 @@ def api_version():
     # "something's already on this port, but it's a stale pre-update process"
     # and self-heal instead of just opening a browser tab to the old code.
     return jsonify({"version": APP_VERSION})
+
+
+@app.route("/api/zillow_zpid_local")
+def zillow_zpid_local():
+    # The Zillow button's house lookup, run from this PC's own internet
+    # connection. Zillow often refuses the cloud server's data-center address,
+    # so the desktop asks from here first (build order #245). Not under
+    # /api/crm, so it's never forwarded to the cloud.
+    import zillow_lookup
+    return jsonify(zillow_lookup.lookup_zpid(request.args.get("q") or ""))
 
 
 def _remote_app_version():

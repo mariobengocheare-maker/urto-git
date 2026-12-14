@@ -11021,39 +11021,58 @@ function cleanAddressForSearch(address) {
 }
 
 // Zillow has no address link that reliably opens one house: its
-// /homes/<address>_rb/ search turned a full "25207 SW 107TH CT HOMESTEAD FL
-// 33032" into a county-wide map (build order #197), and a property page needs
-// Zillow's own id (zpid), which only Zillow's search can supply. So the button
-// goes through DuckDuckGo's free "I'm feeling ducky" redirect limited to
-// zillow.com: it jumps straight to the top result, which for an exact address
-// is usually that house's own Zillow page. The button first looks up the
-// house's real zpid (findZillowHouse, below) and only uses this link when
-// that lookup can't get an answer. Needs no account.
+// /homes/<address>_rb/ search can land on a map of the area (build order #197),
+// and a property page needs Zillow's own id (zpid), which only Zillow's search
+// can supply. So the button first looks up the zpid (findZillowHouse, below).
+// If that lookup gets no answer, it opens Zillow's own search for the address
+// (DuckDuckGo's "feeling ducky" jump was used before build order #245; Mario
+// found it glitchy and it never reached the house).
 function zillowSearchText(address) {
   const clean = cleanAddressForSearch(address);
   if (!clean) return '';
   return /\bfl(orida)?\b/i.test(clean) ? clean : `${clean} FL`;
 }
 function buildZillowUrl(address) {
-  const text = zillowSearchText(address);
-  if (!text) return null;
-  return `https://duckduckgo.com/?q=${encodeURIComponent(`!ducky ${text} site:zillow.com`)}`;
+  if (!zillowSearchText(address)) return null;
+  return buildZillowSearchUrl(address);
 }
-// The house's Zillow id (zpid), the way Zillow's own search box finds it:
-// the browser asks Zillow's public suggestion feed first, then URTO's server
-// (/api/crm/zillow_zpid) if the browser isn't allowed to. Only a suggestion
-// with the same house number counts, so a neighbor's page is never opened.
+// The house's Zillow id (zpid), the way Zillow's own search box finds it,
+// asked in this order: the browser itself, then (PC only) URTO's program on
+// this PC -- Zillow tends to answer a home connection and refuse a data center
+// -- then the cloud server. Only a suggestion with the same house number and
+// street name counts, so a neighbor's page is never opened. When nothing
+// answers, the reasons are kept so the message under the button can say why.
 const zillowHouseCache = new Map();
+const ZILLOW_DIRS = new Set(['N','S','E','W','NE','NW','SE','SW','NORTH','SOUTH','EAST','WEST']);
+function zillowStreetKey(w) { const m = /^(\d+)(ST|ND|RD|TH)?$/.exec(w); return m ? m[1] : w; }
+function zillowTokens(t) { return String(t || '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(Boolean); }
+const ZILLOW_TYPES = { STREET:'ST', AVENUE:'AVE', AV:'AVE', ROAD:'RD', DRIVE:'DR', COURT:'CT', LANE:'LN', WY:'WAY',
+  BOULEVARD:'BLVD', TERRACE:'TER', PLACE:'PL', CIRCLE:'CIR', TRAIL:'TRL', PARKWAY:'PKWY', HIGHWAY:'HWY', COVE:'CV', POINT:'PT' };
+const ZILLOW_TYPE_SET = new Set(['ST','AVE','RD','DR','CT','LN','WAY','BLVD','TER','PL','CIR','PATH','TRL','PKWY','HWY','CV','LOOP','RUN','PT','ROW','SQ','XING','ISLE','WALK', ...Object.keys(ZILLOW_TYPES)]);
 function pickZillowHouse(data, text) {
-  const m = /^\s*(\d+)/.exec(text || '');
+  const toks = zillowTokens(text);
+  const house = toks.length && /^\d+/.test(toks[0]) ? /^\d+/.exec(toks[0])[0] : null;
+  const word = house ? toks.slice(1).find(t => !ZILLOW_DIRS.has(t)) : null;
+  const typeIdx = toks.findIndex((t, i) => i >= 2 && ZILLOW_TYPE_SET.has(t));
+  const stype = typeIdx > 0 ? (ZILLOW_TYPES[toks[typeIdx]] || toks[typeIdx]) : null;
+  const zips = toks.slice(typeIdx > 0 ? typeIdx + 1 : 2).filter(t => /^3\d{4}$/.test(t));
+  const zip = zips.length ? zips[zips.length - 1] : null;
+  let best = null, bestScore = -1;
   for (const r of (data && data.results) || []) {
     const zpid = r && r.metaData && r.metaData.zpid;
     const display = (r && r.display) || '';
     if (!zpid) continue;
-    if (m && !new RegExp('^\\s*' + m[1] + '\\b').test(display)) continue;
-    return { zpid: String(zpid), display };
+    let score = 0;
+    if (house) {
+      const d = zillowTokens(display);
+      if (!d.length || (/^\d+/.exec(d[0]) || [])[0] !== house) continue;
+      if (word && !d.slice(1).map(zillowStreetKey).includes(zillowStreetKey(word))) continue;
+      if (stype && d.slice(1).some(t => (ZILLOW_TYPES[t] || t) === stype)) score += 2;
+      if (zip && d.includes(zip)) score += 2;
+    }
+    if (score > bestScore) { best = { zpid: String(zpid), display }; bestScore = score; }
   }
-  return null;
+  return best;
 }
 async function fetchJsonWithin(url, ms) {
   const ctl = new AbortController();
@@ -11066,14 +11085,20 @@ async function fetchJsonWithin(url, ms) {
 async function findZillowHouse(text) {
   if (!text) return null;
   if (zillowHouseCache.has(text)) return zillowHouseCache.get(text);
+  const why = [];
   let hit = pickZillowHouse(await fetchJsonWithin(
-    `https://www.zillowstatic.com/autocomplete/v3/suggestions?q=${encodeURIComponent(text)}&resultCount=5`, 3500), text);
-  if (!hit) {
-    const s = await fetchJsonWithin(`/api/crm/zillow_zpid?q=${encodeURIComponent(text)}`, 7000);
+    `https://www.zillowstatic.com/autocomplete/v3/suggestions?q=${encodeURIComponent(text)}&resultCount=8`, 3500), text);
+  const servers = (typeof HOSTED !== 'undefined' && HOSTED)
+    ? [['the cloud', '/api/crm/zillow_zpid']]
+    : [['this PC', '/api/zillow_zpid_local'], ['the cloud', '/api/crm/zillow_zpid']];
+  for (const [label, path] of servers) {
+    if (hit) break;
+    const s = await fetchJsonWithin(`${path}?q=${encodeURIComponent(text)}`, 12000);
     if (s && s.zpid) hit = { zpid: String(s.zpid), display: s.display || '' };
+    else why.push(`${label}: ${(s && s.error) || 'no answer'}`);
   }
-  if (hit) zillowHouseCache.set(text, hit);
-  return hit;
+  if (hit) { zillowHouseCache.set(text, hit); return hit; }
+  return { zpid: null, why: why.join('; ') };
 }
 
 // Zillow's own search page, kept as a backup link under the button. Street,
@@ -11227,7 +11252,8 @@ async function openZillowFor(address, msgEl) {
   }
   msgEl.textContent = 'Finding the house on Zillow\u2026';
   msgEl.style.display = 'block';
-  const hit = await findZillowHouse(addr);
+  const found = await findZillowHouse(addr);
+  const hit = found && found.zpid ? found : null;
   const target = hit ? `https://www.zillow.com/homedetails/${encodeURIComponent(hit.zpid)}_zpid/` : fallbackUrl;
   if (w) { try { w.location.href = target; } catch (e) { /* ignore */ } }
   const google = `https://www.google.com/search?q=${encodeURIComponent(addr + ' zillow')}`;
@@ -11237,10 +11263,11 @@ async function openZillowFor(address, msgEl) {
   let lead;
   if (!w) lead = `Your browser blocked the new tab — <a href="${target}" target="_blank" rel="noopener">open the house on Zillow</a>.`;
   else if (hit) lead = `🏠 Opened ${escapeHtml(hit.display || 'the house')} on Zillow.`;
-  else lead = 'Zillow didn\u2019t give the exact page, so this opened the closest match.';
+  else lead = 'Couldn\u2019t get the exact house page from Zillow, so this opened Zillow\u2019s search for the address'
+    + (found && found.why ? ` (${escapeHtml(found.why)})` : '') + '.';
   if (copied) lead += ' 📋 Address copied.';
   msgEl.innerHTML = `${lead} Wrong house? Try <a href="${google}" target="_blank" rel="noopener">Google</a>`
-    + (zsearch ? ` or <a href="${zsearch}" target="_blank" rel="noopener">Zillow\u2019s own search</a>` : '') + '.';
+    + (zsearch && hit ? ` or <a href="${zsearch}" target="_blank" rel="noopener">Zillow\u2019s own search</a>` : '') + '.';
 }
 
 // The county's Property Search tool is its own separate origin with no
