@@ -538,6 +538,10 @@ def _entity_context_score(body_text: str, context: dict) -> tuple:
     if ozip and ozip != pzip and re.search(rf"\b{ozip}\b", up):
         score += 3
         reasons.append(f"the owner's mailing zip {ozip}")
+    # The checks above are the "obvious parallels". A city match is weaker:
+    # it only says the filing is nearby, which distance (below) measures
+    # better, so it isn't part of `strong`.
+    strong = score
     city = (ctx.get("city") or "").strip().upper()
     if len(city) > 3 and city in up:
         score += 1
@@ -546,7 +550,64 @@ def _entity_context_score(body_text: str, context: dict) -> tuple:
     status = sm.group(1) if sm else ""
     dm = re.search(r"DATE FILED\s+(\d{2})/(\d{2})/(\d{4})", up)
     filed = f"{dm.group(3)}-{dm.group(1)}-{dm.group(2)}" if dm else ""
-    return score, reasons, status, filed
+    return score, reasons, status, filed, strong
+
+
+# ---- Distance from a filing's addresses to the property ----
+# Mario: when none of the same-name filings names the property, its zip or
+# the owner's mailing zip, use the one whose address is closest to the
+# property (someone who lives near the business in the Keys, say, but not at
+# it). Distances are between zip code centers (fl_zip_centroids.csv): a
+# filing address outside Florida counts as far away.
+_FL_ZIPS = None
+OUT_OF_STATE_MILES = 3000.0
+
+
+def _fl_zip_location(zip_code: str):
+    global _FL_ZIPS
+    if _FL_ZIPS is None:
+        _FL_ZIPS = {}
+        try:
+            from pathlib import Path
+            with open(Path(__file__).parent / "fl_zip_centroids.csv", encoding="utf-8") as f:
+                for line in f:
+                    parts = line.strip().split(",")
+                    if len(parts) == 3 and parts[0].isdigit():
+                        _FL_ZIPS[parts[0]] = (float(parts[1]), float(parts[2]))
+        except OSError:
+            pass
+    return _FL_ZIPS.get((zip_code or "")[:5])
+
+
+def _miles_between(a, b) -> float:
+    import math
+    lat1, lng1, lat2, lng2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = (math.sin((lat2 - lat1) / 2) ** 2
+         + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2)
+    return 3958.8 * 2 * math.asin(math.sqrt(h))
+
+
+def _filing_distance(body_text: str, property_zip: str):
+    """(miles, zip) for the filing address nearest the property, judging by
+    every "STATE ZIP" on the filing (principal, mailing, registered agent,
+    officers). None when the property's zip or the filing's zips can't be
+    placed."""
+    home = _fl_zip_location(property_zip)
+    if not home:
+        return None
+    up = " ".join((body_text or "").upper().split())
+    best = None
+    for st, z in re.findall(r"\b([A-Z]{2})\s+(\d{5})(?:-\d{4})?\b", up):
+        if st == "FL":
+            loc = _fl_zip_location(z)
+            if not loc:
+                continue
+            miles = _miles_between(home, loc)
+        else:
+            miles = OUT_OF_STATE_MILES
+        if best is None or miles < best[0]:
+            best = (miles, z if st == "FL" else f"{st} {z}")
+    return best
 
 
 def _pick_same_name_entity(page, entity_name: str, context: dict) -> tuple:
@@ -591,9 +652,10 @@ def _pick_same_name_entity(page, entity_name: str, context: dict) -> tuple:
             continue
         if not REGISTERED_AGENT_LABEL.search(body):
             continue
-        sc, reasons, status, filed = _entity_context_score(body, context)
-        scored.append({"score": sc, "reasons": reasons, "active": status == "ACTIVE",
-                       "filed": filed, "body": body, "text": text})
+        sc, reasons, status, filed, strong = _entity_context_score(body, context)
+        dist = _filing_distance(body, (context or {}).get("zip", ""))
+        scored.append({"score": sc, "strong": strong, "reasons": reasons, "active": status == "ACTIVE",
+                       "filed": filed, "body": body, "text": text, "dist": dist})
     if not scored:
         # Couldn't open the individual filings — fall back to the first one.
         page.goto(base)
@@ -604,17 +666,45 @@ def _pick_same_name_entity(page, entity_name: str, context: dict) -> tuple:
         except PWTimeoutError:
             pass
         return page.inner_text("body"), ""
-    scored.sort(key=lambda e: (e["score"], e["active"], e["filed"]), reverse=True)
+    return _choose_filing(scored, entity_name)
+
+
+def _choose_filing(scored: list, entity_name: str) -> tuple:
+    """Order: an obvious parallel (the property's address or zip, the owner's
+    mailing zip) first; then the filing whose nearest address is closest to
+    the property; then the property's city; then active, then newest.
+    Returns (body_text, note)."""
+    far = float("inf")
+    scored = sorted(scored, key=lambda e: (-e["strong"], e["dist"][0] if e["dist"] else far,
+                                           -e["score"], not e["active"], _neg_date(e["filed"])))
     best = scored[0]
+    n = len(scored)
     filed = f" filed {best['filed'][:4]}" if best["filed"] else ""
-    if best["score"] > 0:
+    others = [e for e in scored[1:] if e["dist"]]
+    if best["strong"] > 0:
         why = " and ".join(best["reasons"][:3])
-        note = (f"Sunbiz has {len(scored)} businesses named '{entity_name}' — used the one{filed} "
+        note = (f"Sunbiz has {n} businesses named '{entity_name}' — used the one{filed} "
                 f"whose filing mentions {why}")
+    elif best["dist"] and (not others or others[0]["dist"][0] - best["dist"][0] >= 1):
+        miles, z = best["dist"]
+        def say(m):
+            return "out of state" if m >= OUT_OF_STATE_MILES else f"about {max(1, round(m))} miles away"
+        other_txt = (f"; the next closest is {say(others[0]['dist'][0])}" if others else "")
+        note = (f"Sunbiz has {n} businesses named '{entity_name}' and none mention this property, its zip "
+                f"or the owner's mailing zip — used the one{filed} with an address closest to the property "
+                f"(zip {z}, {say(miles)}{other_txt})")
+        if miles > 50:
+            note += "; double-check this one"
     else:
         why = "the active one" if best["active"] else "the most recently filed one"
-        note = (f"Sunbiz has {len(scored)} businesses named '{entity_name}' and none mention this "
+        note = (f"Sunbiz has {n} businesses named '{entity_name}' and none mention this "
                 f"property's address or zip — used {why}{filed}; double-check this one")
+    return best["body"], note
+
+
+def _neg_date(d: str) -> str:
+    # Sorts newer dates first in an ascending sort.
+    return "".join(chr(ord("9") - ord(c) + ord("0")) if c.isdigit() else c for c in (d or "0000-00-00"))
     return best["body"], note
 
 
