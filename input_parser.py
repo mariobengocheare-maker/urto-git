@@ -172,6 +172,24 @@ def text_contains_address(blob: str, required_tokens: set) -> bool:
     return not missing
 
 
+def text_matches_mailing(blob: str, street: str, zip_code: str) -> bool:
+    """True when a FOREWARN Address History page shows the owner's mailing
+    address (from mailing_street_and_zip()). A PO box must appear as
+    "BOX <number>" together with its zip."""
+    if not street:
+        return False
+    m = re.match(r"^PO BOX (\w+)$", street)
+    if m:
+        if not zip_code:
+            return False
+        norm_blob = normalize(blob)
+        if not re.search(r"\b(?:BOX|POB)\s+" + re.escape(normalize(m.group(1))) + r"\b", norm_blob):
+            return False
+        return text_contains_address(norm_blob, {zip_code})
+    tokens = mailing_match_tokens(street, zip_code)
+    return bool(tokens) and text_contains_address(blob, tokens)
+
+
 def row_fingerprint(row: dict):
     """A stable identity for one input row -- who + which property -- used to
     remember which rows were already searched, so the same list loaded again
@@ -322,7 +340,17 @@ HEADER_ALIASES = {
     "owner_city": ["tax owner city"],
     "owner_state": ["tax owner state"],
     "homesteaded": ["homesteaded property", "homestead exemption"],
+    # The owner's own mailing address as one line ("15020 S Saxon Cir,
+    # Southwest Ranches FL 33331") or just its street. Never the property's
+    # address -- used only as a second address a FOREWARN match can be
+    # confirmed against (build order #249). Allowed to be a "mailing" column.
+    "owner_mailing": ["owner mailing", "owner mailing address", "mailing address",
+                      "owner address", "owner address 1", "owner street address",
+                      "tax owner address 1", "tax owner address", "mail address"],
 }
+
+# Canonical fields that are allowed to come from a "mailing" column.
+_MAILING_FIELDS = {"owner_mailing"}
 
 # Values a "Homesteaded Property" column uses for "yes" — Florida's homestead
 # exemption legally requires the property to be the owner's own permanent
@@ -346,9 +374,11 @@ def resolve_headers(fieldnames) -> dict:
     """Maps each canonical field name to the actual header string present in
     this CSV (by normalized alias match), for whichever fields it has."""
     by_normalized = {}
+    all_normalized = {}
     for f in fieldnames or []:
         if f:
             norm = _normalize_header(f)
+            all_normalized.setdefault(norm, f)
             # A "Mailing Address/City/State/Zip" column is where the owner's
             # tax bill goes, not the property itself — never let it stand in
             # for the property's own address/city/state/zip, even if a
@@ -359,11 +389,52 @@ def resolve_headers(fieldnames) -> dict:
 
     resolved = {}
     for canonical, aliases in HEADER_ALIASES.items():
+        pool = all_normalized if canonical in _MAILING_FIELDS else by_normalized
         for alias in aliases:
-            if alias in by_normalized:
-                resolved[canonical] = by_normalized[alias]
+            if alias in pool:
+                resolved[canonical] = pool[alias]
                 break
     return resolved
+
+
+_PO_BOX_RE = re.compile(r"\bP\.?\s*O\.?\s*BOX\s+(\w+)", re.I)
+
+
+def mailing_street_and_zip(mailing: str, fallback_zip: str = "") -> tuple:
+    """(street, zip) from an owner mailing address. Drops a leading "C/O <name>"
+    and everything after the first comma; the zip is the last 5-digit group
+    (else fallback_zip)."""
+    text = (mailing or "").strip()
+    if not text:
+        return "", ""
+    zips = re.findall(r"(?<!\d)(\d{5})(?:-\d{4})?(?!\d)", text)
+    zip_code = zips[-1] if zips else (fallback_zip or "")
+    street = text.split(",")[0].strip()
+    m = _PO_BOX_RE.search(street)
+    if m:
+        return f"PO BOX {m.group(1)}", zip_code
+    if re.match(r"^C\s*/\s*O\b", street, re.I):
+        d = re.search(r"\b\d", street)
+        street = street[d.start():] if d else ""
+    if street and zip_code and street.endswith(zip_code):
+        street = street[: -len(zip_code)].strip()
+    return street, zip_code
+
+
+def mailing_match_tokens(street: str, zip_code: str) -> set:
+    """Tokens a candidate's Address History must contain to match the owner's
+    mailing address. A PO box needs only "BOX", its number and the zip, since
+    FOREWARN writes it "PO BOX", "P O BOX" or "POB"."""
+    m = re.match(r"^PO BOX (\w+)$", street or "")
+    if m:
+        return {"BOX", normalize(m.group(1)), zip_code} if zip_code else set()
+    if not street or not re.search(r"\d", street) or not zip_code:
+        return set()
+    # A suite/PMB/unit on a mailing address is optional, and so is a lone
+    # direction letter (records often write "15020 Saxon Cir" for "S Saxon").
+    street = re.split(r"\s(?:PMB|STE|SUITE|UNIT|APT|#)\b", street, maxsplit=1, flags=re.I)[0]
+    tokens = match_address_tokens(street, zip_code)
+    return tokens - {"N", "S", "E", "W", "NE", "NW", "SE", "SW"}
 
 
 def _get(row: dict, header: str) -> str:
@@ -737,6 +808,27 @@ def _maybe_use_homesteaded_owner_address(out: dict, raw_row: dict, headers: dict
     )
 
 
+def _owner_mailing(raw_row: dict, headers: dict) -> str:
+    """The owner's mailing address as one line, from an owner-mailing column
+    or the "Tax - Owner" house number/street columns."""
+    one = _get(raw_row, headers.get("owner_mailing"))
+    if one:
+        return _strip_float_artifacts(one)
+    house = _strip_float_artifacts(_get(raw_row, headers.get("owner_house_number")))
+    street = _get(raw_row, headers.get("owner_street_name"))
+    if not (house and street):
+        return ""
+    parts = [house, _get(raw_row, headers.get("owner_prefix_direction")), street,
+             _get(raw_row, headers.get("owner_street_type")),
+             _get(raw_row, headers.get("owner_suffix_direction"))]
+    line = " ".join(p for p in parts if p)
+    city = _get(raw_row, headers.get("owner_city"))
+    st = _get(raw_row, headers.get("owner_state"))
+    z = _clean_zip(_get(raw_row, headers.get("owner_zip")))
+    tail = " ".join(p for p in (city, st, z) if p)
+    return f"{line}, {tail}" if tail else line
+
+
 def convert_row(raw_row: dict, headers: dict, name_order: str = "last_first") -> dict:
     out = {
         "owner_name_raw": "",
@@ -749,6 +841,7 @@ def convert_row(raw_row: dict, headers: dict, name_order: str = "last_first") ->
         "state": _get(raw_row, headers.get("state")),
         "zip": _clean_zip(_get(raw_row, headers.get("zip"))),
         "owner_zip": _clean_zip(_get(raw_row, headers.get("owner_zip"))),
+        "owner_mailing": _owner_mailing(raw_row, headers),
         "skip_reason": "",
     }
 

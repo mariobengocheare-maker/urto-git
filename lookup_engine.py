@@ -17,7 +17,8 @@ from property_appraiser import find_property_by_owner_name
 # importing this module (which pulls in playwright.sync_api at load time --
 # app.py must never do that eagerly, see build order #120). Behavior here
 # is unchanged; only the definitions' home moved.
-from input_parser import normalize, address_tokens, match_address_tokens, text_contains_address
+from input_parser import (normalize, address_tokens, match_address_tokens, text_contains_address,
+                          mailing_street_and_zip, text_matches_mailing)
 
 FOREWARN_SEARCH_URL = "https://app.forewarn.com/search"
 
@@ -464,6 +465,17 @@ def _run_forewarn_search(page, row: dict, debug: bool = False, search_zip: str =
                     f"property's {zip_code} (that's where this person's own address is on file). "
                     if effective_search_zip and effective_search_zip != zip_code else "")
 
+    # The owner's own mailing address from the tax roll is a second address a
+    # candidate can be confirmed against (build order #249): a commercial or
+    # second-home owner rarely lives at the property, so their history shows
+    # where their tax bill goes, not the parcel. Skipped when it's the same
+    # street as the property (nothing new to check).
+    mail_street, mail_zip = mailing_street_and_zip(row.get("owner_mailing", "") or "",
+                                                    row.get("owner_zip", "") or "")
+    if mail_street and not mail_street.startswith("PO BOX") and \
+            match_address_tokens(mail_street, mail_zip) == match_address_tokens(address, zip_code):
+        mail_street = ""
+
     result = {"phone": "", "status": "NOT_FOUND", "notes": ""}
 
     run_search(page, first_name, last_name, effective_search_zip)
@@ -575,6 +587,8 @@ def _run_forewarn_search(page, row: dict, debug: bool = False, search_zip: str =
         history_text = page.inner_text("body")
 
         matched = text_contains_address(history_text, required_tokens)
+        matched_mailing = (not matched and bool(mail_street)
+                           and text_matches_mailing(history_text, mail_street, mail_zip))
         # Mario, explicit confirmation (build order #161, after his real
         # "Eddy Sile" case): "yes, if it's the only candidate" -- when a
         # Sunbiz-resolved entity candidate is the ONLY name+zip result
@@ -588,8 +602,8 @@ def _run_forewarn_search(page, row: dict, debug: bool = False, search_zip: str =
         # -- a direct individual owner (`match_address` is None) still
         # requires the real address match, since that's the actual
         # wrong-property protection build order #30 exists for.
-        accept_unmatched_unique = (not matched and match_address and n == 1)
-        if matched or accept_unmatched_unique:
+        accept_unmatched_unique = (not matched and not matched_mailing and match_address and n == 1)
+        if matched or matched_mailing or accept_unmatched_unique:
             human_pause(0.3, 0.8)
             page.go_back()  # -> summary page
             phone = extract_first_phone(page)
@@ -599,6 +613,9 @@ def _run_forewarn_search(page, row: dict, debug: bool = False, search_zip: str =
                 # name, not the original compound-surname guess.
                 row["first_name"], row["last_name"] = first_name, last_name
             outcome_note = ("Matched in address history." if matched else
+                             f"Matched the owner's mailing address on the tax roll "
+                             f"({row.get('owner_mailing', '').strip()}) in their address history, "
+                             f"not the property's address." if matched_mailing else
                              "FOREWARN returned exactly one candidate for this name/zip -- accepted "
                              "without an address-history confirmation, since they were reached via "
                              "Sunbiz corporate resolution and a unique name/zip match is real evidence "

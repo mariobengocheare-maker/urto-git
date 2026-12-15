@@ -485,7 +485,10 @@ def _officer_candidate_blocks(section_text: str) -> list:
     THE RIGHT specific officer rather than anywhere in a section that can
     list several people with different addresses."""
     lines = [l.strip() for l in section_text.splitlines()]
-    title_re = re.compile(r"^(Title\s*)?[A-Z]{1,4}$")
+    # "Title MGR", "Title AMBR", but also spelled-out titles on newer filings
+    # ("Title Authorized Member", "Title Manager", "Title P/D") -- a short
+    # code only used to be accepted, which skipped whole LLCs (build order #249).
+    title_re = re.compile(r"^(Title\b.{0,40}|[A-Z]{1,4})$")
     blocks = []
     i, n = 0, len(lines)
     while i < n:
@@ -505,12 +508,35 @@ def _officer_candidate_blocks(section_text: str) -> list:
     return blocks
 
 
+# Legal endings that don't change which business a name means. "WHITE AND
+# BLUE LLC" on the tax roll can be "WHITE & BLUE CORP" on Sunbiz (build
+# order #249).
+_LEGAL_ENDINGS = {"LLC", "LC", "INC", "INCORPORATED", "CORP", "CORPORATION", "CO", "COMPANY",
+                  "LTD", "LIMITED", "LP", "LLP", "LLLP", "PA", "PLLC", "PL", "PC"}
+
+
+def _core_name(name: str) -> str:
+    s = (name or "").upper().replace("&", " AND ").replace(".", "")
+    toks = re.sub(r"[^A-Z0-9]+", " ", s).split()
+    while toks and toks[-1] in _LEGAL_ENDINGS:
+        toks.pop()
+    if toks and toks[0] == "THE":
+        toks = toks[1:]
+    return "".join(toks)
+
+
+# Score given to a "same name, different legal ending" match: high enough to
+# be treated like a same-name tie (>= 0.95), below an exact match (1.0).
+CORE_NAME_SCORE = 0.96
+
+
 def _result_link_matches(page, entity_name: str) -> list:
     """Scores every link on a Sunbiz results list against entity_name.
     Returns [(score, index, text)] for links that look like a real match,
     best first. Also leaves the non-matching names Sunbiz showed in
     _click_best_match.seen for the "No matching entity" note."""
     target = re.sub(r"[^A-Z0-9]", "", entity_name.upper())
+    target_core = _core_name(entity_name)
     seen, matches = [], []
     links = page.get_by_role("link")
     count = links.count()
@@ -525,6 +551,9 @@ def _result_link_matches(page, entity_name: str) -> list:
             matches.append((1.0, i, text))
             continue
         seen.append(text)
+        if target_core and _core_name(text) == target_core:
+            matches.append((CORE_NAME_SCORE, i, text))
+            continue
         if target in candidate or candidate in target:
             score = min(len(target), len(candidate)) / max(len(target), len(candidate))
             if score >= 0.6:
@@ -667,13 +696,18 @@ def _pick_same_name_entity(page, entity_name: str, context: dict) -> tuple:
     top = matches[0][0]
     tied = [m for m in matches if m[0] >= top - 0.02 and m[0] >= 0.95][:MAX_SAME_NAME_ENTITIES]
     links = page.get_by_role("link")
+    ending_note = ""
+    if top == CORE_NAME_SCORE:
+        ending_note = (f"Sunbiz has no business named exactly '{entity_name}' — used "
+                       f"'{matches[0][2]}' (same name, different ending like LLC/Inc/Corp); "
+                       f"double-check this one")
     if len(tied) < 2:
         links.nth(matches[0][1]).click()
         try:
             page.wait_for_load_state("domcontentloaded", timeout=15000)
         except PWTimeoutError:
             pass
-        return page.inner_text("body"), ""
+        return page.inner_text("body"), ending_note
 
     from urllib.parse import urljoin
     base = page.url
@@ -712,7 +746,14 @@ def _pick_same_name_entity(page, entity_name: str, context: dict) -> tuple:
         except PWTimeoutError:
             pass
         return page.inner_text("body"), ""
-    return _choose_filing(scored, entity_name)
+    body, note = _choose_filing(scored, entity_name)
+    if ending_note:
+        note = (note.replace(f"named '{entity_name}'",
+                             f"named like '{entity_name}' (none with exactly that ending — LLC/Inc/Corp)", 1)
+                if note else ending_note)
+        if "double-check" not in note:
+            note += "; double-check this one"
+    return body, note
 
 
 def _choose_filing(scored: list, entity_name: str) -> tuple:
@@ -1243,11 +1284,24 @@ def _officer_search_attempt(page, first_name: str, last_name: str, debug: bool =
             except Exception:
                 continue
 
-        last_box.click()
-        last_box.fill(last_name)
         if first_box is not None:
+            # One box labeled like "Last Name First Name" matches both lookups.
+            try:
+                if first_box.evaluate("(el, other) => el === other", last_box.element_handle()):
+                    first_box = None
+            except Exception:
+                pass
+
+        last_box.click()
+        if first_box is not None:
+            last_box.fill(last_name)
             first_box.click()
             first_box.fill(first_name)
+        else:
+            # One name box (Sunbiz's real page): "LAST FIRST". Typing only the
+            # last name listed everyone with that surname from the start of the
+            # alphabet and the right person was never on the page (build order #249).
+            last_box.fill(f"{last_name} {first_name}".strip())
 
         clicked_search = False
         for getter in (
@@ -1283,6 +1337,33 @@ def _officer_search_attempt(page, first_name: str, last_name: str, debug: bool =
         if not REGISTERED_AGENT_LABEL.search(body_text) and not any(
             label.search(body_text) for label in OFFICER_SECTION_LABELS
         ):
+            # A results table: the person's name is the row's first cell.
+            # Open only a row whose name contains the whole LAST+FIRST (a
+            # bare "CHRISTENSEN" row is someone else, build order #249).
+            row_link = None
+            try:
+                rows = page.locator("tr")
+                for r in range(min(rows.count(), 80)):
+                    row = rows.nth(r)
+                    cells = row.locator("td")
+                    if cells.count() < 2 or row.locator("a").count() == 0:
+                        continue
+                    cell = re.sub(r"[^A-Z]", "", cells.first.inner_text().upper())
+                    if cell.startswith(target) or (target in cell and len(cell) - len(target) <= 3):
+                        row_link = row.locator("a").first
+                        break
+            except Exception:
+                row_link = None
+            if row_link is not None:
+                row_link.click()
+                try:
+                    page.wait_for_load_state("domcontentloaded", timeout=15000)
+                except PWTimeoutError:
+                    pass
+                body_text = page.inner_text("body")
+        if not REGISTERED_AGENT_LABEL.search(body_text) and not any(
+            label.search(body_text) for label in OFFICER_SECTION_LABELS
+        ):
             links = page.get_by_role("link")
             count = links.count()
             best_idx, best_score = -1, 0.0
@@ -1299,8 +1380,10 @@ def _officer_search_attempt(page, first_name: str, last_name: str, debug: bool =
                 if candidate == target:
                     best_idx, best_score = i, 1.0
                     break
-                if target in candidate or candidate in target:
-                    score = min(len(target), len(candidate)) / max(len(target), len(candidate))
+                # The link must contain the whole name; a link that is only
+                # part of it (a bare surname) is a different person.
+                if target in candidate:
+                    score = len(target) / len(candidate)
                     if score > best_score:
                         best_idx, best_score = i, score
             if best_idx < 0 or best_score < 0.5:
