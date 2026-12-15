@@ -171,7 +171,10 @@ def process_row(page, row: dict, debug: bool = False) -> dict:
                 skip_reason = None
                 candidates = [alt_cand]
             else:
-                candidates = list(candidates) + [alt_cand]
+                # Ahead of any lawyer on the LLC (build order #248).
+                plain = [c for c in candidates if not c.get("lawyer")]
+                lawyers = [c for c in candidates if c.get("lawyer")]
+                candidates = plain + [alt_cand] + lawyers
         if skip_reason:
             return {"phone": "", "status": "SKIPPED", "notes": skip_reason}
         primary = candidates[0]
@@ -196,6 +199,8 @@ def process_row(page, row: dict, debug: bool = False) -> dict:
                              f"'{entity_name}' -> {primary['first_name']} {primary['last_name']}. ")
             if primary.get("entity_note"):
                 entity_note += primary["entity_note"] + ". "
+            if primary.get("lawyer_note"):
+                entity_note += primary["lawyer_note"] + ". "
     else:
         # A row can carry the OWNER's own mailing zip straight from the
         # input file (e.g. a "Tax - Owner - Postal Code" column on a

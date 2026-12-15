@@ -354,6 +354,47 @@ def _looks_like_company(name: str) -> bool:
 PA_STYLE_SUFFIXES = {"PA", "PLLC", "PC", "PL", "CHTD", "CHARTERED"}
 
 
+# A registered agent or officer listed as an attorney: "SMITH, JOHN, ESQ.",
+# "JOHN SMITH ESQ", "SMITH, JOHN ESQUIRE".
+_LAWYER_TITLE_RE = re.compile(r",?\s*\b(ESQ|ESQUIRE)\b\.?", re.I)
+
+
+def _strip_lawyer_title(name: str) -> tuple:
+    """Removes an Esq./Esquire title. Returns (name without it, True if it
+    was there)."""
+    cleaned = _LAWYER_TITLE_RE.sub(" ", name or "")
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,")
+    return cleaned, cleaned != re.sub(r"\s+", " ", (name or "")).strip(" ,")
+
+
+def _parse_lawyer_name(name: str) -> dict:
+    """A name that carried Esq.: 'LAST, FIRST' when there's a comma, else
+    the plain 'First Last' order attorneys write their own names in (same
+    rules as a P.A. name, so a list of partners is never read as one
+    person)."""
+    if "," in name:
+        return _split_person_name(name)
+    return _try_extract_pa_person(name + " PA")
+
+
+def order_lawyers_last(candidates: list) -> tuple:
+    """Mario: a lawyer (Esq., or a P.A./PLLC name) is only searched first
+    when they're the only contact on the LLC; otherwise every other name
+    goes first and the lawyer is the last fallback (build order #248).
+    Returns (reordered candidates, note for the results)."""
+    lawyers = [c for c in candidates if c.get("lawyer")]
+    others = [c for c in candidates if not c.get("lawyer")]
+    if not lawyers:
+        return candidates, ""
+    names = ", ".join(f"{c['first_name']} {c['last_name']}" for c in lawyers)
+    if others:
+        note = (f"Skipped lawyer {names} (tried last) — searching the LLC's other "
+                f"{'person' if len(others) == 1 else 'people'} first")
+    else:
+        note = f"The only contact on the LLC is a lawyer ({names}) — searching them"
+    return others + lawyers, note
+
+
 def _try_extract_pa_person(name: str) -> dict:
     """Strips a trailing PA_STYLE_SUFFIXES token and reads the remaining
     tokens as the professional's own plain 'First [Middle] Last' name (this
@@ -366,6 +407,11 @@ def _try_extract_pa_person(name: str) -> dict:
     if not tokens or tokens[-1] not in PA_STYLE_SUFFIXES:
         return {"first_name": "", "last_name": "", "ok": False}
     core = tokens[:-1]
+    # "SMITH, JOHN P.A." keeps Sunbiz's own LAST, FIRST comma before the
+    # suffix; read it that way instead of as "Smith John".
+    before_suffix = re.sub(r"[\s,]*\b" + re.escape(tokens[-1]) + r"\b[\s.,]*$", "", upper).strip(" ,")
+    if "," in before_suffix:
+        return _split_person_name(before_suffix)
     # A multi-partner firm ("NEIMAN & INTERIAN, PLLC") names more than one
     # person — there's no single individual to extract, so don't guess.
     if len(core) < 2 or "&" in core:
@@ -729,9 +775,15 @@ def _resolve_nested_company(page, company_name: str, debug: bool, visited: set, 
                                   _visited=visited, _depth=depth + 1)
     if nested["skip_reason"]:
         return []
+    # A law practice ("SMITH LAW GROUP PA") found as an agent or manager:
+    # whoever is behind it is a lawyer too, so they go last.
+    toks = re.sub(r"[(),*]", " ", company_name.upper().replace(".", "")).split()
+    is_practice = bool(toks) and toks[-1] in PA_STYLE_SUFFIXES
     tagged = []
     for c in nested.get("candidates") or []:
-        tagged.append({**c, "resolved_via": f"{c['resolved_via']}, via nested entity '{company_name}'"})
+        c = {k: v for k, v in c.items() if k != "lawyer_note"}
+        tagged.append({**c, "lawyer": bool(c.get("lawyer") or is_practice),
+                       "resolved_via": f"{c['resolved_via']}, via nested entity '{company_name}'"})
     return tagged
 
 
@@ -896,11 +948,14 @@ def resolve_entity_owner(page, entity_name: str, debug: bool = False, context: d
         # when a different, equally real person (an officer/manager) was
         # sitting right there on the same Sunbiz page the whole time.
         candidates = []
-        if agent_name and not _looks_like_company(agent_name):
-            parsed = _split_person_name(agent_name)
+        agent_plain, agent_is_esq = _strip_lawyer_title(agent_name) if agent_name else ("", False)
+        if agent_name and not _looks_like_company(agent_plain):
+            parsed = _parse_lawyer_name(agent_plain) if agent_is_esq else _split_person_name(agent_plain)
             if parsed["ok"]:
                 candidates.append({"first_name": parsed["first_name"], "last_name": parsed["last_name"],
-                                    "resolved_via": "registered agent", "zip": _extract_zip(agent_section),
+                                    "resolved_via": "registered agent, lawyer (Esq.)" if agent_is_esq
+                                                    else "registered agent",
+                                    "lawyer": agent_is_esq, "zip": _extract_zip(agent_section),
                                     "address": _clean_address_block(_strip_first_line(agent_section, agent_name))})
 
         # PA/PLLC extraction is tried whenever the agent's own comma-parse
@@ -920,7 +975,8 @@ def resolve_entity_owner(page, entity_name: str, debug: bool = False, context: d
             pa_person = _try_extract_pa_person(agent_name)
             if pa_person["ok"]:
                 candidates.append({"first_name": pa_person["first_name"], "last_name": pa_person["last_name"],
-                                    "resolved_via": "PA/PLLC name", "zip": _extract_zip(agent_section),
+                                    "resolved_via": "PA/PLLC name", "lawyer": True,
+                                    "zip": _extract_zip(agent_section),
                                     "address": _clean_address_block(_strip_first_line(agent_section, agent_name))})
 
         for label in OFFICER_SECTION_LABELS:
@@ -928,17 +984,20 @@ def resolve_entity_owner(page, entity_name: str, debug: bool = False, context: d
             if not officer_section:
                 continue
             for candidate_name, block_text in _officer_candidate_blocks(officer_section):
-                if _looks_like_company(candidate_name):
+                plain, is_esq = _strip_lawyer_title(candidate_name)
+                if _looks_like_company(plain):
                     # A manager/authorized person that's itself another
                     # company (e.g. an LLC managed by another LLC) isn't a
                     # dead end the way a registered-agent-service firm is --
                     # there's still a real person somewhere behind IT too.
                     candidates.extend(_resolve_nested_company(page, candidate_name, debug, visited, _depth, context))
                     continue
-                parsed = _split_person_name(candidate_name)
+                parsed = _parse_lawyer_name(plain) if is_esq else _split_person_name(plain)
                 if parsed["ok"]:
                     candidates.append({"first_name": parsed["first_name"], "last_name": parsed["last_name"],
-                                        "resolved_via": "officer/manager", "zip": _extract_zip(block_text),
+                                        "resolved_via": "officer/manager, lawyer (Esq.)" if is_esq
+                                                        else "officer/manager",
+                                        "lawyer": is_esq, "zip": _extract_zip(block_text),
                                         "address": _clean_address_block(block_text)})
 
         # The registered agent itself being a company is the same situation,
@@ -950,14 +1009,20 @@ def resolve_entity_owner(page, entity_name: str, debug: bool = False, context: d
 
         # De-dupe — the same person sometimes shows up as both the PA-name
         # match and an officer — while preserving priority order.
-        seen, deduped = set(), []
+        # If the same person shows up once as a lawyer (the P.A. agent) and
+        # once plainly (an officer), keep the plain entry: they run the LLC.
+        seen, deduped = {}, []
         for c in candidates:
             key = (c["first_name"].lower(), c["last_name"].lower())
             if key in seen:
+                i = seen[key]
+                if deduped[i].get("lawyer") and not c.get("lawyer"):
+                    deduped[i] = c
                 continue
-            seen.add(key)
+            seen[key] = len(deduped)
             deduped.append(c)
         candidates = deduped
+
 
         # Mario: "if a prop is owned only by a law firm... if the ONLY name
         # in the Sunbiz says 'firm' or 'law' then skip it" — but explicitly
@@ -983,12 +1048,17 @@ def resolve_entity_owner(page, entity_name: str, debug: bool = False, context: d
                                     f"(registered agent didn't parse as an individual, and no officer/manager did either)",
                     "candidates": []}
 
+        # Mario: a lawyer is only searched first when they're the only
+        # contact on the LLC (build order #248).
+        candidates, lawyer_note = order_lawyers_last(candidates)
         if entity_note:
             candidates = [{**c, "entity_note": entity_note} for c in candidates]
+        if lawyer_note and _depth == 0:
+            candidates = [{**c, "lawyer_note": lawyer_note} for c in candidates]
         primary = candidates[0]
         return {"first_name": primary["first_name"], "last_name": primary["last_name"],
                 "resolved_via": primary["resolved_via"], "skip_reason": "", "candidates": candidates,
-                "entity_note": entity_note}
+                "entity_note": entity_note, "lawyer_note": lawyer_note if _depth == 0 else ""}
 
     except PWTimeoutError:
         return {"first_name": "", "last_name": "", "resolved_via": "",

@@ -136,7 +136,7 @@ def _require_hosted_setup():
 # shown alongside it is NOT hand-typed (that used to drift out of sync with
 # reality) — see _get_last_updated_display() below, which reads the real
 # install moment straight off whatever PC is actually running this.
-APP_VERSION = "2.82.10"
+APP_VERSION = "2.82.11"
 
 LAST_UPDATED_MARKER = Path(__file__).parent / "last_updated.txt"
 
@@ -705,7 +705,7 @@ def _record_skiptrace_done(fp, status):
 # registered agent is eventually picked up. ----
 ENTITY_CACHE_PATH = crm.DATA_DIR / "entity_resolved.json"
 ENTITY_CACHE_DAYS = 120
-ENTITY_CACHE_VERSION = 2
+ENTITY_CACHE_VERSION = 3
 _entity_cache_lock = threading.Lock()
 
 
@@ -729,8 +729,23 @@ def _entity_cache_get(cache, name):
         return None
     # Saved before same-name businesses were told apart (build order #246):
     # look it up again once, in case it was the wrong one of several.
-    if hit.get("v", 1) < ENTITY_CACHE_VERSION:
+    if hit.get("v", 1) < 2:
         return None
+    if hit.get("v", 1) < ENTITY_CACHE_VERSION:
+        # Saved before lawyers were put last (build order #248). A P.A. name
+        # is recognizable from how it was found; an Esq. name was read
+        # wrong back then, so look that one up again.
+        cands = hit["candidates"]
+        if any("ESQ" in (c.get("first_name", "") + " " + c.get("last_name", "")).upper()
+               or "," in c.get("first_name", "") for c in cands):
+            return None
+        from llc_lookup import order_lawyers_last
+        cands = [{**c, "lawyer": c.get("lawyer") or "PA/PLLC" in (c.get("resolved_via") or "")}
+                 for c in cands]
+        cands, note = order_lawyers_last(cands)
+        if note:
+            cands = [{**c, "lawyer_note": note} for c in cands]
+        hit = {**hit, "candidates": cands}
     try:
         age = datetime.now(ZoneInfo("America/New_York")) - datetime.fromisoformat(hit.get("at", ""))
         if age.days > ENTITY_CACHE_DAYS:
