@@ -808,6 +808,10 @@
   .name-preview-row.swapped .np-name { color: var(--gold); font-weight: 600; }
   .name-preview-row.non-swappable .np-name { color: var(--text-secondary); font-style: italic; }
   .np-hint { opacity: 0; font-size: .75rem; color: var(--text-secondary); margin-left: 6px; }
+  /* The LLC review table's hints were invisible (opacity 0 is for the
+     name-swap table's hover hint); show them, one per line. */
+  #entityResolveBody .np-hint { opacity: 1; display: block; margin-left: 0; margin-top: 3px; }
+  #entityResolveBody .er-samename td { padding-top: 0; font-size: .78rem; color: var(--gold-bright, #f5d27a); border-top: none; }
 
   .detail-section { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); }
   .detail-section h3 { font-size: .82rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); margin: 0 0 10px; }
@@ -4542,11 +4546,15 @@ function renderEntityResolveResults(results) {
     const fallbackNote = r.candidates.length > 1
       ? `<span class="np-hint">+${r.candidates.length - 1} fallback${r.candidates.length > 2 ? 's' : ''} if not found</span>` : '';
     const reusedNote = r.reused ? '<span class="np-hint">✓ looked up before — reused</span>' : '';
+    // Sunbiz had several businesses with this exact name; say which one was
+    // used and why (build order #246).
+    const sameNameNote = primary.entity_note
+      ? `<tr class="er-samename"><td colspan="3">🔎 ${escapeHtml(primary.entity_note)}</td></tr>` : '';
     return `<tr>
       <td>🏢 ${escapeHtml(r.entity_name || '(entity)')}${reusedNote}</td>
       <td>${escapeHtml(primary.first_name || '')} ${escapeHtml(primary.last_name || '')}${fallbackNote}</td>
       <td class="np-addr">${escapeHtml(zipAddr || '—')}</td>
-    </tr>`;
+    </tr>${sameNameNote}`;
   }).join('');
 }
 

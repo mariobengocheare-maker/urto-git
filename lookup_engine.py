@@ -112,6 +112,14 @@ def alt_cand_ref(alt_person, candidates):
     return None
 
 
+def entity_context(row: dict) -> dict:
+    """What's known about the property and its owner, used to pick the right
+    filing when Sunbiz lists several businesses with the same name (build
+    order #246)."""
+    return {"address": row.get("address", ""), "city": row.get("city", ""),
+            "zip": row.get("zip", ""), "owner_zip": row.get("owner_zip", "")}
+
+
 def process_row(page, row: dict, debug: bool = False) -> dict:
     # A note input_parser.py may have already attached at parse time (e.g.
     # the owner name was recovered from the case's own Defendant field, or
@@ -137,7 +145,7 @@ def process_row(page, row: dict, debug: bool = False) -> dict:
             skip_reason = row.get("_resolved_skip_reason")
             candidates = row.get("_resolved_candidates")
         else:
-            resolved = resolve_entity_owner(page, entity_name, debug=debug)
+            resolved = resolve_entity_owner(page, entity_name, debug=debug, context=entity_context(row))
             skip_reason = resolved["skip_reason"]
             # resolve_entity_owner may hand back more than one candidate
             # person (e.g. a PA/PLLC's own embedded name, plus an
@@ -186,6 +194,8 @@ def process_row(page, row: dict, debug: bool = False) -> dict:
         else:
             entity_note += (f"Resolved via Sunbiz ({primary['resolved_via']}): "
                              f"'{entity_name}' -> {primary['first_name']} {primary['last_name']}. ")
+            if primary.get("entity_note"):
+                entity_note += primary["entity_note"] + ". "
     else:
         # A row can carry the OWNER's own mailing zip straight from the
         # input file (e.g. a "Tax - Owner - Postal Code" column on a

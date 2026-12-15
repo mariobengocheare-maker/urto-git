@@ -459,15 +459,15 @@ def _officer_candidate_blocks(section_text: str) -> list:
     return blocks
 
 
-def _click_best_match(page, entity_name: str) -> bool:
-    """Clicks the search-results link whose text best matches entity_name.
-    Returns False if nothing looks like a real match (rather than guessing
-    and opening an unrelated entity)."""
+def _result_link_matches(page, entity_name: str) -> list:
+    """Scores every link on a Sunbiz results list against entity_name.
+    Returns [(score, index, text)] for links that look like a real match,
+    best first. Also leaves the non-matching names Sunbiz showed in
+    _click_best_match.seen for the "No matching entity" note."""
     target = re.sub(r"[^A-Z0-9]", "", entity_name.upper())
-    seen = []
+    seen, matches = [], []
     links = page.get_by_role("link")
     count = links.count()
-    best_idx, best_score = -1, 0.0
     for i in range(min(count, 60)):  # cap: result pages can be long
         text = links.nth(i).inner_text().strip()
         if not text or len(text) < 3:
@@ -476,28 +476,150 @@ def _click_best_match(page, entity_name: str) -> bool:
         if not candidate:
             continue
         if candidate == target:
-            best_idx, best_score = i, 1.0
-            break
+            matches.append((1.0, i, text))
+            continue
         seen.append(text)
         if target in candidate or candidate in target:
             score = min(len(target), len(candidate)) / max(len(target), len(candidate))
-            if score > best_score:
-                best_idx, best_score = i, score
+            if score >= 0.6:
+                matches.append((score, i, text))
         else:
             # A near-identical spelling ("KROME GROWN FARM CORP" vs "KROME
             # GROWN FARMS CORP"): accepted only at a very high similarity, so
             # a different business is never opened by mistake (build order #213).
             ratio = difflib.SequenceMatcher(None, target, candidate).ratio()
-            if ratio >= 0.92 and ratio * 0.97 > best_score:
-                best_idx, best_score = i, max(ratio * 0.97, 0.6)
+            if ratio >= 0.92:
+                matches.append((max(ratio * 0.97, 0.6), i, text))
     _click_best_match.seen = seen[:8]
-    if best_idx < 0 or best_score < 0.6:
+    matches.sort(key=lambda m: (-m[0], m[1]))
+    return matches
+
+
+def _click_best_match(page, entity_name: str) -> bool:
+    """Clicks the search-results link whose text best matches entity_name.
+    Returns False if nothing looks like a real match (rather than guessing
+    and opening an unrelated entity)."""
+    matches = _result_link_matches(page, entity_name)
+    if not matches:
         return False
-    links.nth(best_idx).click()
+    page.get_by_role("link").nth(matches[0][1]).click()
     return True
 
 
-def _resolve_nested_company(page, company_name: str, debug: bool, visited: set, depth: int) -> list:
+# How many same-name businesses are opened to find the right one.
+MAX_SAME_NAME_ENTITIES = 6
+
+
+def _entity_context_score(body_text: str, context: dict) -> tuple:
+    """How well one Sunbiz filing fits the property being looked up (build
+    order #246). Sunbiz can list several businesses with the exact same
+    name ("CNE INVESTMENTS, LLC" and "CNE INVESTMENTS,LLC"); the right one
+    is the one whose addresses point at this property or its owner: the
+    property's own street address or zip, the owner's mailing zip from the
+    tax roll, the property's city. Active status and a newer filing only
+    break ties. Returns (score, [reasons], status, date_filed)."""
+    up = " ".join((body_text or "").upper().split())
+    ctx = context or {}
+    score, reasons = 0, []
+    addr = (ctx.get("address") or "").upper()
+    m = re.match(r"\s*(\d+)\s+(.*)", addr)
+    if m:
+        number = m.group(1)
+        words = [w for w in re.sub(r"[^A-Z0-9 ]", " ", m.group(2)).split()
+                 if w not in ("N", "S", "E", "W", "NE", "NW", "SE", "SW") and len(w) > 1]
+        if words and re.search(rf"\b{number}\s+(?:[NSEW]{{1,2}}\s+)?{re.escape(words[0])}", up):
+            score += 5
+            reasons.append(f"the property's address ({number} {words[0].title()})")
+    pzip = (ctx.get("zip") or "").strip()[:5]
+    ozip = (ctx.get("owner_zip") or "").strip()[:5]
+    if pzip and re.search(rf"\b{pzip}\b", up):
+        score += 3
+        reasons.append(f"the property's zip {pzip}")
+    if ozip and ozip != pzip and re.search(rf"\b{ozip}\b", up):
+        score += 3
+        reasons.append(f"the owner's mailing zip {ozip}")
+    city = (ctx.get("city") or "").strip().upper()
+    if len(city) > 3 and city in up:
+        score += 1
+        reasons.append(f"the city {city.title()}")
+    sm = re.search(r"\bSTATUS\s+(ACTIVE|INACTIVE|INACT)\b", up)
+    status = sm.group(1) if sm else ""
+    dm = re.search(r"DATE FILED\s+(\d{2})/(\d{2})/(\d{4})", up)
+    filed = f"{dm.group(3)}-{dm.group(1)}-{dm.group(2)}" if dm else ""
+    return score, reasons, status, filed
+
+
+def _pick_same_name_entity(page, entity_name: str, context: dict) -> tuple:
+    """On a results list, finds the right filing when Sunbiz has more than
+    one business with the same name. Returns (body_text, note) for the page
+    to resolve, (None, "") when there's no match at all. With one match it
+    just opens it, as before."""
+    matches = _result_link_matches(page, entity_name)
+    if not matches:
+        return None, ""
+    top = matches[0][0]
+    tied = [m for m in matches if m[0] >= top - 0.02 and m[0] >= 0.95][:MAX_SAME_NAME_ENTITIES]
+    links = page.get_by_role("link")
+    if len(tied) < 2:
+        links.nth(matches[0][1]).click()
+        try:
+            page.wait_for_load_state("domcontentloaded", timeout=15000)
+        except PWTimeoutError:
+            pass
+        return page.inner_text("body"), ""
+
+    from urllib.parse import urljoin
+    base = page.url
+    urls = []
+    for _, i, text in tied:
+        try:
+            href = links.nth(i).get_attribute("href") or ""
+        except Exception:
+            href = ""
+        if href:
+            urls.append((urljoin(base, href), text))
+    scored = []
+    for url, text in urls:
+        try:
+            open_sunbiz_page(page, url)
+            try:
+                page.wait_for_load_state("domcontentloaded", timeout=15000)
+            except PWTimeoutError:
+                pass
+            body = page.inner_text("body")
+        except Exception:
+            continue
+        if not REGISTERED_AGENT_LABEL.search(body):
+            continue
+        sc, reasons, status, filed = _entity_context_score(body, context)
+        scored.append({"score": sc, "reasons": reasons, "active": status == "ACTIVE",
+                       "filed": filed, "body": body, "text": text})
+    if not scored:
+        # Couldn't open the individual filings — fall back to the first one.
+        page.goto(base)
+        links = page.get_by_role("link")
+        links.nth(tied[0][1]).click()
+        try:
+            page.wait_for_load_state("domcontentloaded", timeout=15000)
+        except PWTimeoutError:
+            pass
+        return page.inner_text("body"), ""
+    scored.sort(key=lambda e: (e["score"], e["active"], e["filed"]), reverse=True)
+    best = scored[0]
+    filed = f" filed {best['filed'][:4]}" if best["filed"] else ""
+    if best["score"] > 0:
+        why = " and ".join(best["reasons"][:3])
+        note = (f"Sunbiz has {len(scored)} businesses named '{entity_name}' — used the one{filed} "
+                f"whose filing mentions {why}")
+    else:
+        why = "the active one" if best["active"] else "the most recently filed one"
+        note = (f"Sunbiz has {len(scored)} businesses named '{entity_name}' and none mention this "
+                f"property's address or zip — used {why}{filed}; double-check this one")
+    return best["body"], note
+
+
+def _resolve_nested_company(page, company_name: str, debug: bool, visited: set, depth: int,
+                            context: dict = None) -> list:
     """Recurses into a company found as a registered agent or officer/
     manager (e.g. an LLC's own manager is another LLC), so a real person can
     still be found further down the ownership chain instead of giving up the
@@ -513,7 +635,8 @@ def _resolve_nested_company(page, company_name: str, debug: bool, visited: set, 
     if not key or key in visited:
         return []
     visited.add(key)
-    nested = resolve_entity_owner(page, company_name, debug=debug, _visited=visited, _depth=depth + 1)
+    nested = resolve_entity_owner(page, company_name, debug=debug, context=context,
+                                  _visited=visited, _depth=depth + 1)
     if nested["skip_reason"]:
         return []
     tagged = []
@@ -522,7 +645,7 @@ def _resolve_nested_company(page, company_name: str, debug: bool, visited: set, 
     return tagged
 
 
-def resolve_entity_owner(page, entity_name: str, debug: bool = False,
+def resolve_entity_owner(page, entity_name: str, debug: bool = False, context: dict = None,
                           _visited: set = None, _depth: int = 0) -> dict:
     """Attempts to resolve `entity_name` to a real person via Sunbiz.
 
@@ -541,6 +664,12 @@ def resolve_entity_owner(page, entity_name: str, debug: bool = False,
     requiring the property's address to show up in their personal history
     is the wrong check entirely and silently rejects real matches (see
     build order #142).
+
+    `context` ({"address", "city", "zip", "owner_zip"} of the row being
+    looked up) picks the right filing when Sunbiz has several businesses
+    with the same name — see _pick_same_name_entity() (build order #246).
+    When that happened, the result carries "entity_note" explaining which
+    one was used, and each candidate's "resolved_via" says so too.
 
     `_visited`/`_depth` are internal recursion state for following a
     registered agent or officer/manager that's itself another company —
@@ -651,17 +780,15 @@ def resolve_entity_owner(page, entity_name: str, debug: bool = False,
         # unique match), there's nothing to click through — check for the
         # registered-agent label before assuming we're on a results list.
         body_text = page.inner_text("body")
+        entity_note = ""
         if not REGISTERED_AGENT_LABEL.search(body_text):
-            if not _click_best_match(page, entity_name):
+            picked, entity_note = _pick_same_name_entity(page, entity_name, context)
+            if picked is None:
                 return {"first_name": "", "last_name": "", "resolved_via": "",
                         "skip_reason": f"No matching entity found on Sunbiz for '{entity_name}'"
                                        + (f" (Sunbiz listed: {'; '.join(getattr(_click_best_match, 'seen', []))})"
                                           if getattr(_click_best_match, 'seen', None) else "")}
-            try:
-                page.wait_for_load_state("domcontentloaded", timeout=15000)
-            except PWTimeoutError:
-                pass
-            body_text = page.inner_text("body")
+            body_text = picked
 
         if debug:
             page.pause()
@@ -716,7 +843,7 @@ def resolve_entity_owner(page, entity_name: str, debug: bool = False,
                     # company (e.g. an LLC managed by another LLC) isn't a
                     # dead end the way a registered-agent-service firm is --
                     # there's still a real person somewhere behind IT too.
-                    candidates.extend(_resolve_nested_company(page, candidate_name, debug, visited, _depth))
+                    candidates.extend(_resolve_nested_company(page, candidate_name, debug, visited, _depth, context))
                     continue
                 parsed = _split_person_name(candidate_name)
                 if parsed["ok"]:
@@ -729,7 +856,7 @@ def resolve_entity_owner(page, entity_name: str, debug: bool = False,
         # service firm (a professional registrar has no further real person
         # behind it, it's a dead end by definition).
         if agent_name and _looks_like_company(agent_name):
-            candidates.extend(_resolve_nested_company(page, agent_name, debug, visited, _depth))
+            candidates.extend(_resolve_nested_company(page, agent_name, debug, visited, _depth, context))
 
         # De-dupe — the same person sometimes shows up as both the PA-name
         # match and an officer — while preserving priority order.
@@ -766,9 +893,12 @@ def resolve_entity_owner(page, entity_name: str, debug: bool = False,
                                     f"(registered agent didn't parse as an individual, and no officer/manager did either)",
                     "candidates": []}
 
+        if entity_note:
+            candidates = [{**c, "entity_note": entity_note} for c in candidates]
         primary = candidates[0]
         return {"first_name": primary["first_name"], "last_name": primary["last_name"],
-                "resolved_via": primary["resolved_via"], "skip_reason": "", "candidates": candidates}
+                "resolved_via": primary["resolved_via"], "skip_reason": "", "candidates": candidates,
+                "entity_note": entity_note}
 
     except PWTimeoutError:
         return {"first_name": "", "last_name": "", "resolved_via": "",

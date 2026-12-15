@@ -136,7 +136,7 @@ def _require_hosted_setup():
 # shown alongside it is NOT hand-typed (that used to drift out of sync with
 # reality) — see _get_last_updated_display() below, which reads the real
 # install moment straight off whatever PC is actually running this.
-APP_VERSION = "2.82.8"
+APP_VERSION = "2.82.9"
 
 LAST_UPDATED_MARKER = Path(__file__).parent / "last_updated.txt"
 
@@ -705,6 +705,7 @@ def _record_skiptrace_done(fp, status):
 # registered agent is eventually picked up. ----
 ENTITY_CACHE_PATH = crm.DATA_DIR / "entity_resolved.json"
 ENTITY_CACHE_DAYS = 120
+ENTITY_CACHE_VERSION = 2
 _entity_cache_lock = threading.Lock()
 
 
@@ -726,6 +727,10 @@ def _entity_cache_get(cache, name):
     hit = cache.get(key) if key else None
     if not hit or not hit.get("candidates"):
         return None
+    # Saved before same-name businesses were told apart (build order #246):
+    # look it up again once, in case it was the wrong one of several.
+    if hit.get("v", 1) < ENTITY_CACHE_VERSION:
+        return None
     try:
         age = datetime.now(ZoneInfo("America/New_York")) - datetime.fromisoformat(hit.get("at", ""))
         if age.days > ENTITY_CACHE_DAYS:
@@ -741,7 +746,7 @@ def _entity_cache_put(name, candidates):
         return
     with _entity_cache_lock:
         data = _load_entity_cache()
-        data[key] = {"candidates": candidates,
+        data[key] = {"candidates": candidates, "v": ENTITY_CACHE_VERSION,
                      "at": datetime.now(ZoneInfo("America/New_York")).isoformat(timespec="seconds")}
         try:
             ENTITY_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -922,7 +927,11 @@ def resolve_entities_job(job_id, rows, entity_indices):
 
         def resolve(idx_row):
             try:
-                return resolve_entity_owner(page, idx_row.get("entity_name", ""))
+                return resolve_entity_owner(page, idx_row.get("entity_name", ""),
+                                            context={"address": idx_row.get("address", ""),
+                                                     "city": idx_row.get("city", ""),
+                                                     "zip": idx_row.get("zip", ""),
+                                                     "owner_zip": idx_row.get("owner_zip", "")})
             except Exception as e:
                 return {"skip_reason": f"Error while resolving via Sunbiz: {e}"}
 
@@ -997,7 +1006,10 @@ def resolve_entities_job(job_id, rows, entity_indices):
                  "resolved_via": resolved.get("resolved_via", "")}
             ])
 
-            if not skip_reason and candidates:
+            # A name Sunbiz lists more than once was picked using THIS row's
+            # property, so the answer isn't reusable for another row with the
+            # same business name (build order #246) -- don't remember it.
+            if not skip_reason and candidates and not resolved.get("entity_note"):
                 _entity_cache_put(entity_name, candidates)
 
             with ENTITY_JOBS_LOCK:
