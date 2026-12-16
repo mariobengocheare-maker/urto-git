@@ -136,7 +136,7 @@ def _require_hosted_setup():
 # shown alongside it is NOT hand-typed (that used to drift out of sync with
 # reality) — see _get_last_updated_display() below, which reads the real
 # install moment straight off whatever PC is actually running this.
-APP_VERSION = "2.82.12"
+APP_VERSION = "2.82.13"
 
 LAST_UPDATED_MARKER = Path(__file__).parent / "last_updated.txt"
 
@@ -787,6 +787,20 @@ def _split_done_rows(rows: list) -> tuple:
     return keep, len(skipped), {"found": skipped.count("FOUND"), "not_found": skipped.count("NOT_FOUND")}
 
 
+def _property_line(row: dict) -> str:
+    """What the property is (build order #250), from the county property
+    appraiser. Never fails or slows a row by more than a few seconds."""
+    try:
+        import property_facts
+        addr = row.get("address") or ""
+        city = row.get("city") or ""
+        full = f"{addr}, {city}" if city and city.upper() not in addr.upper() else addr
+        f = property_facts.lookup(full, row.get("zip") or "", timeout=6)
+        return (f.get("summary") or "") if f.get("found") else ""
+    except Exception:
+        return ""
+
+
 def run_job(job_id, rows):
     # Deliberately lazy -- see the comment on this file's imports up top.
     from playwright.sync_api import sync_playwright
@@ -827,6 +841,8 @@ def run_job(job_id, rows):
                     except Exception as e:
                         result = {"phone": "", "status": "ERROR", "notes": str(e)}
 
+                if not skip_reason and not row.get("property_hint") and row.get("address"):
+                    row["property_info"] = _property_line(row)
                 out_row = build_output_row(row, result)
                 if not skip_reason:
                     _record_skiptrace_done(row.get("_fp"), result.get("status"))
@@ -1616,7 +1632,7 @@ def download(job_id):
     return send_file(job["output_path"], as_attachment=True, download_name="forewarn_results.csv")
 
 
-NOT_FOUND_COLUMNS = ["status", "reason", "owner", "address", "city", "state", "zip", "input_owner_name"]
+NOT_FOUND_COLUMNS = ["status", "reason", "owner", "address", "city", "state", "zip", "input_owner_name", "property"]
 
 
 @app.route("/api/download_notfound/<job_id>")
@@ -1641,6 +1657,7 @@ def download_notfound(job_id):
                     "owner": r.get("owner", ""), "address": r.get("address", ""), "city": r.get("city", ""),
                     "state": r.get("state", ""), "zip": r.get("zip", ""),
                     "input_owner_name": r.get("input_owner_name", ""),
+                    "property": r.get("property", ""),
                 })
     except OSError:
         abort(404)

@@ -2057,6 +2057,16 @@ def init_db():
         # NULL means tier 5 (everyone not placed higher).
         conn.execute("ALTER TABLE clients ADD COLUMN lead_tier INTEGER")
         conn.execute("ALTER TABLE clients ADD COLUMN lead_tier_changed_at TEXT")
+    if "property_info" not in clients_cols:
+        # Property details (build order #250): property_info = the one-line
+        # summary ("Single family · 4 bed / 3 bath · 1,900 sq ft · built
+        # 1985"), property_facts = the full lookup as JSON (or why it wasn't
+        # found), property_address = which address string was looked up, so an
+        # edited address shows as needing a refresh.
+        conn.execute("ALTER TABLE clients ADD COLUMN property_info TEXT")
+        conn.execute("ALTER TABLE clients ADD COLUMN property_facts TEXT")
+        conn.execute("ALTER TABLE clients ADD COLUMN property_address TEXT")
+        conn.execute("ALTER TABLE clients ADD COLUMN property_checked_at TEXT")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS lead_tier_moves (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2388,6 +2398,8 @@ def init_db():
             UNIQUE (batch_id, row_index)
         )
     """)
+    if "property" not in {r["name"] for r in conn.execute("PRAGMA table_info(skiptrace_results)").fetchall()}:
+        conn.execute("ALTER TABLE skiptrace_results ADD COLUMN property TEXT NOT NULL DEFAULT ''")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS text_presets (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2958,7 +2970,8 @@ def _link_orphan_calls(conn, only_client=None) -> int:
     return linked
 
 
-def create_client(name, phone, contact_info, address, frequency_key, custom_amount, custom_unit, list_ids=None, start_date=None, email=None) -> dict:
+def create_client(name, phone, contact_info, address, frequency_key, custom_amount, custom_unit, list_ids=None, start_date=None, email=None,
+                  property_info=None) -> dict:
     dup = find_client_by_phone(phone)
     if dup:
         raise DuplicatePhoneError(dup["name"])
@@ -2979,6 +2992,12 @@ def create_client(name, phone, contact_info, address, frequency_key, custom_amou
         (name, phone, contact_info, address, created_at, label, interval_days, next_followup_date, email or None),
     )
     client_id = cur.lastrowid
+    if (property_info or "").strip():
+        # e.g. saved straight from a Skip Trace result that already says what the property is
+        conn.execute(
+            "UPDATE clients SET property_info = ?, property_facts = ?, property_address = ?, property_checked_at = ? WHERE id = ?",
+            (property_info.strip(), json.dumps({"found": True, "summary": property_info.strip(), "source": "Skip Trace"}),
+             address or "", _now().isoformat(timespec="seconds"), client_id))
     if list_ids is not None:
         for list_id in list_ids:
             conn.execute(
@@ -3884,6 +3903,13 @@ def export_contact_list_members(list_id) -> dict:
             "frequency_label", "next_followup_date", "last_called_at", "created_at",
         )}
         row["notes"] = [dict(n) for n in notes]
+        row["property_info"] = m.get("property_info") or ""
+        try:
+            pf = json.loads(m.get("property_facts") or "{}")
+        except ValueError:
+            pf = {}
+        row["property"] = {k: pf.get(k) for k in (
+            "use_label", "beds", "baths", "half_baths", "sqft", "year_built", "units", "lot_sqft", "folio")}
         out.append(row)
     conn.close()
     return {
@@ -5732,7 +5758,7 @@ def undo_sequence_send(sequence_id: int, phone: str, client_id=None) -> dict:
 # Last Skiptraced clients (build order #182)
 # ---------------------------------------------------------------------------
 
-SKIPTRACE_FIELDS = ("owner", "address", "city", "state", "zip", "phone", "status", "notes", "input_owner_name")
+SKIPTRACE_FIELDS = ("owner", "address", "city", "state", "zip", "phone", "status", "notes", "input_owner_name", "property")
 
 
 def add_skiptrace_rows(batch_id: str, batch_name: str, batch_started_at: str, rows: list) -> dict:
@@ -8354,3 +8380,148 @@ def remove_chess_piece(piece_id, note="") -> bool:
     _chess_note(row["client_id"], "pawn",
                 f"{_chess_piece_label(row['piece_type'])} on {_chess_square(row['file'], row['rank'])} sent back to the pawns.", note)
     return True
+
+
+# ---------------------------------------------------------------------------
+# Property details (build order #250)
+# ---------------------------------------------------------------------------
+
+import property_facts  # noqa: E402  (kept beside the feature it serves)
+
+PropertyLookupError = property_facts.PropertyLookupError
+
+
+def _client_property_address(c: dict) -> tuple:
+    """(address, zip) to look up for a client. A bare-street address borrows
+    the Map geocoder's zip when it was found for that exact address."""
+    addr = (c.get("address") or "").strip()
+    z = ""
+    if addr and not re.search(r"\b\d{5}(?:-\d{4})?\s*$", addr) and c.get("geo_address") == addr:
+        z = (c.get("geo_zip") or "").strip()
+    return addr, z
+
+
+def _client_county(conn, client_id) -> str:
+    row = conn.execute(
+        "SELECT cl.county FROM contact_list_members m JOIN contact_lists cl ON cl.id = m.list_id "
+        "WHERE m.client_id = ? AND cl.county = 'monroe' LIMIT 1", (client_id,)).fetchone()
+    return "monroe" if row else ""
+
+
+def _save_property(conn, client_id, facts: dict, address: str):
+    summary = (facts.get("summary") or "") if facts.get("found") else ""
+    conn.execute(
+        "UPDATE clients SET property_info = ?, property_facts = ?, property_address = ?, property_checked_at = ? WHERE id = ?",
+        (summary, json.dumps(facts), address, _now().isoformat(timespec="seconds"), client_id))
+
+
+def lookup_client_property(client_id, force: bool = False) -> dict:
+    """Looks up what the client's property is and saves it on the client.
+    Skips the lookup (unless force) when this exact address was already
+    checked. Raises PropertyLookupError when the county service is down."""
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
+    if not row:
+        conn.close()
+        return None
+    c = dict(row)
+    addr, z = _client_property_address(c)
+    if not force and c.get("property_checked_at") and (c.get("property_address") or "") == addr:
+        conn.close()
+        return client_to_dict(row)
+    county = _client_county(conn, client_id)
+    conn.close()
+    if not addr:
+        facts = {"found": False, "reason": "No address on file."}
+    else:
+        facts = property_facts.lookup(addr, z, county=county)
+    conn = get_conn()
+    _save_property(conn, client_id, facts, addr)
+    conn.commit()
+    row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
+    conn.close()
+    on_data_changed("property details looked up", f"{c['name']}: {facts.get('summary') or facts.get('reason') or ''}")
+    return client_to_dict(row)
+
+
+_property_jobs = {}
+_property_jobs_lock = threading.Lock()
+
+
+def _run_property_job(job_id, list_id, force):
+    job = _property_jobs[job_id]
+    try:
+        cl = get_contact_list(list_id)
+        members = cl["members"] if cl else []
+        county = (cl or {}).get("county") or ""
+        job["total"] = len(members)
+        job["list_name"] = (cl or {}).get("name") or ""
+        errors_in_row = 0
+        for m in members:
+            if job.get("cancel"):
+                break
+            job["current"] = m.get("name") or ""
+            addr, z = _client_property_address(m)
+            if not force and m.get("property_checked_at") and (m.get("property_address") or "") == addr:
+                job["done"] += 1
+                job["skipped"] += 1
+                job["found" if m.get("property_info") else "not_found"] += 1
+                continue
+            try:
+                facts = property_facts.lookup(addr, z, county=county) if addr else {"found": False, "reason": "No address on file."}
+                errors_in_row = 0
+            except property_facts.PropertyLookupError as exc:
+                errors_in_row += 1
+                job["errors"] += 1
+                job["last_error"] = str(exc)
+                if errors_in_row >= 3:
+                    job["stopped_reason"] = f"{exc} — try again in a little while."
+                    break
+                job["done"] += 1
+                continue
+            conn = get_conn()
+            _save_property(conn, m["id"], facts, addr)
+            conn.commit()
+            conn.close()
+            job["done"] += 1
+            if facts.get("found"):
+                job["found"] += 1
+            else:
+                job["not_found"] += 1
+            time.sleep(0.25)
+    except Exception as exc:  # never leave a job stuck "running"
+        job["stopped_reason"] = f"Stopped: {exc}"
+    finally:
+        job["current"] = ""
+        job["running"] = False
+        job["finished_at"] = _now().isoformat(timespec="seconds")
+        if job["found"] or job["not_found"]:
+            on_data_changed("property details looked up",
+                            f"{job['found']} found, {job['not_found']} not found in {job.get('list_name') or 'a contact list'}")
+
+
+def start_property_job(list_id, force: bool = False) -> dict:
+    """Looks up every member of a Contact List in the background. One running
+    job per list; starting again while it runs returns the running one."""
+    with _property_jobs_lock:
+        for jid, j in _property_jobs.items():
+            if j["list_id"] == int(list_id) and j["running"]:
+                return dict(j, job_id=jid)
+        job_id = uuid.uuid4().hex[:12]
+        _property_jobs[job_id] = {"list_id": int(list_id), "running": True, "total": 0, "done": 0, "found": 0,
+                                  "not_found": 0, "skipped": 0, "errors": 0, "current": "", "last_error": "",
+                                  "stopped_reason": "", "started_at": _now().isoformat(timespec="seconds")}
+    threading.Thread(target=_run_property_job, args=(job_id, int(list_id), bool(force)), daemon=True).start()
+    return dict(_property_jobs[job_id], job_id=job_id)
+
+
+def get_property_job(job_id) -> dict:
+    j = _property_jobs.get(job_id)
+    return dict(j, job_id=job_id) if j else None
+
+
+def cancel_property_job(job_id) -> dict:
+    j = _property_jobs.get(job_id)
+    if j:
+        j["cancel"] = True
+    return get_property_job(job_id)

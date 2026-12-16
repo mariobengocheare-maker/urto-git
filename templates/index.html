@@ -589,6 +589,20 @@
   .st-batch-head .st-meta { color: var(--text-secondary); font-size: .82rem; font-weight: 400; display: block; margin-top: 2px; }
   .st-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: start; padding: 9px 4px; border-top: 1px solid var(--border); }
   .st-row:first-of-type { border-top: none; }
+  /* Property details (build order #250) */
+  .prop-line { font-size: .82rem; color: var(--gold-bright, #e9c46a); margin-top: 3px; overflow-wrap: anywhere; }
+  .prop-cell { font-size: .82rem; min-width: 160px; }
+  .prop-box { margin: 2px 0 4px; }
+  .prop-box .prop-main { overflow-wrap: anywhere; }
+  .prop-box .prop-actions { gap: 8px; margin: 4px 0 0; align-items: center; flex-wrap: wrap; }
+  .prop-box .prop-msg, .prop-muted { font-size: .82rem; color: var(--text-secondary); }
+  .prop-details { margin: 6px 0 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px;
+                  background: rgba(255,255,255,.03); display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: .85rem; }
+  .prop-details .k { color: var(--text-secondary); }
+  .prop-details .v { overflow-wrap: anywhere; }
+  .prop-details .note { grid-column: 1 / -1; font-size: .78rem; color: var(--text-secondary); margin-top: 2px; }
+  .cl-member-prop { font-size: .8rem; color: var(--text-secondary); margin-top: 1px; cursor: pointer; overflow-wrap: anywhere; }
+  .cl-member-prop.has { color: var(--gold-bright, #e9c46a); }
   .st-row .st-name { font-weight: 600; }
   .st-row .st-addr, .st-row .st-notes { color: var(--text-secondary); font-size: .85rem; overflow-wrap: anywhere; }
   .st-row .st-notes { font-size: .78rem; margin-top: 3px; }
@@ -2351,7 +2365,7 @@
     <div class="table-wrap">
       <table id="resultsTable" style="display:none">
         <thead>
-          <tr><th>#</th><th>Owner</th><th>Address</th><th>Zip</th><th>Phone</th><th>Status</th><th>Notes</th></tr>
+          <tr><th>#</th><th>Owner</th><th>Address</th><th>Zip</th><th>Property</th><th>Phone</th><th>Status</th><th>Notes</th></tr>
         </thead>
         <tbody></tbody>
       </table>
@@ -2656,6 +2670,7 @@
         <div class="contact-line"><span class="lbl">Phone</span><span id="dciPhone">—</span></div>
         <div class="contact-line"><span class="lbl">Contact</span><span id="dciContact">—</span></div>
         <div class="contact-line"><span class="lbl">Address</span><span id="dciAddress">—</span></div>
+        <div class="prop-box" id="dciProperty"></div>
         <div class="contact-line"><span class="lbl">Last called (Miami Time)</span><span id="dciLastCalled">—</span> <a href="#" class="call-history-link" id="dciCallHistoryLink">Call History</a></div>
         <div class="contact-line"><span class="lbl">Lead tier</span><span class="lt-picker" id="dciTierPicker"></span><span class="lt-picker-name" id="dciTierName"></span></div>
         <div id="dciFollowup" class="dialer-client-info-followup"></div>
@@ -3507,6 +3522,7 @@
       <button type="button" class="ghost small" id="cdPropertyAppraiserBtn">🏛️ Miami-Dade Property Search</button>
     </div>
     <div id="cdLookupMsg" style="display:none; margin-top:4px; font-size:.85em; color:var(--text-secondary)"></div>
+    <div class="prop-box" id="cdProperty"></div>
     <div class="contact-line"><span class="lbl">Last called (Miami Time)</span><span id="cdLastCalled">—</span> <a href="#" class="call-history-link" id="cdCallHistoryLink">Call History</a></div>
     <div class="contact-line"><span class="lbl">Lead tier</span><span class="lt-picker" id="cdTierPicker"></span><span class="lt-picker-name" id="cdTierName"></span></div>
 
@@ -3988,8 +4004,10 @@
     <div class="row" style="margin-top:12px; margin-bottom:0">
       <button type="button" class="ghost small" id="clMembersAddToggleBtn">+ Add Client to List</button>
       <button type="button" class="ghost small" id="clMembersCsvBtn">&#11015; Download CSV</button>
+      <button type="button" class="ghost small" id="clMembersPropBtn">🏠 Look up property details</button>
       <span id="clMembersCsvMsg" style="font-size:.85em; color:var(--text-secondary)"></span>
     </div>
+    <div id="clMembersPropMsg" style="display:none; margin-top:6px; font-size:.85em; color:var(--text-secondary)"></div>
     <div id="clMembersAddSection" style="display:none; margin-top:12px">
       <div class="form-group">
         <input type="text" id="clMembersSearch" placeholder="Search clients by name…">
@@ -4965,6 +4983,7 @@ function renderRows(rows, positions = []) {
       <td>${escapeHtml(r.owner || '')}</td>
       <td>${escapeHtml(r.address || '')}</td>
       <td>${escapeHtml(r.zip || '')}</td>
+      <td class="prop-cell">${escapeHtml(r.property || '')}</td>
       <td>${escapeHtml(r.phone || '')}</td>
       <td><span class="status-pill ${r.status || ''}">${escapeHtml(r.status || '')}</span></td>
       <td>${escapeHtml(r.notes || '')}</td>
@@ -5157,6 +5176,7 @@ retainResultsSubmitBtn.addEventListener('click', async () => {
           phone: r.phone,
           address: composeFullAddress(r.address, r.city, r.state, r.zip),
           frequency_key: 'none',
+          property_info: r.property || '',
         }),
       });
       if (res.ok) {
@@ -7367,6 +7387,7 @@ function renderSkiptraceFolder() {
         <div>
           <div class="st-name">${escapeHtml(r.owner || r.input_owner_name || '(no name)')}</div>
           <div class="st-addr">${escapeHtml(addr)}</div>
+          ${r.property ? `<div class="prop-line">🏠 ${escapeHtml(r.property)}</div>` : ''}
           ${r.notes ? `<div class="st-notes">${escapeHtml(r.notes.length > 160 ? r.notes.slice(0, 160) + '…' : r.notes)}</div>` : ''}
         </div>
         <div class="st-phone">${escapeHtml(r.phone || '—')}<br><span class="status-pill ${escapeHtml(r.status || '')}">${escapeHtml(r.status || '')}</span></div>`;
@@ -8309,6 +8330,95 @@ let cdCallClient = null;   // who the client card's Call button dials
 let cdLookupCounty = 'miami_dade';
 let cdLookupAddress = null;   // best address for the open client card's Zillow/Property Search buttons
 
+/* ===================== Property details (build order #250) =====================
+   What the property at a client's address is (type, beds/baths, sq ft, year
+   built), from the county property appraiser. One renderer is shared by the
+   client card and the Dialer's "In your CRM" panel. */
+function propertyFactsOf(c) {
+  try { return JSON.parse((c && c.property_facts) || '{}') || {}; } catch (e) { return {}; }
+}
+function propertyNeedsLookup(c) {
+  const addr = ((c && c.address) || '').trim();
+  return !!addr && (!c.property_checked_at || (c.property_address || '') !== addr);
+}
+function propertyDetailsHtml(f) {
+  if (!f || !f.found) return '';
+  const rows = [];
+  const add = (k, v) => { if (v !== null && v !== undefined && v !== '') rows.push(`<span class="k">${k}</span><span class="v">${escapeHtml(String(v))}</span>`); };
+  const n = (v) => (typeof v === 'number' ? v.toLocaleString('en-US') : v);
+  add('Type', f.use_label);
+  if (f.building_name) add('Building', f.building_name);
+  if (f.unit) add('Unit', f.unit);
+  if (f.beds) add('Bedrooms', f.beds);
+  if (f.baths || f.half_baths) add('Bathrooms', `${f.baths || 0} full${f.half_baths ? ' + ' + f.half_baths + ' half' : ''}`);
+  if (f.sqft) add(f.kind === 'residential' ? 'Living area' : 'Building area', n(f.sqft) + ' sq ft');
+  if (f.lot_sqft) add('Lot', f.lot_sqft >= 21780 ? (f.lot_sqft / 43560).toFixed(2) + ' acres' : n(Math.round(f.lot_sqft)) + ' sq ft');
+  if (f.year_built) add('Year built', f.year_built);
+  if (f.units) add('Units', n(f.units));
+  if (f.floors) add('Floors', f.floors);
+  if (f.buildings) add('Buildings', f.buildings);
+  if (f.municipality) add('City / area', f.municipality);
+  if (f.folio) add(f.source && f.source.startsWith('Monroe') ? 'Account #' : 'Folio', f.folio);
+  if (f.site_address) add('On file as', f.site_address);
+  if (f.use_description) add('County code', f.use_description.charAt(0) + f.use_description.slice(1).toLowerCase());
+  let html = rows.join('');
+  if (f.source) html += `<span class="note">From the ${escapeHtml(f.source)}.${f.no_bed_bath ? " The Keys tax roll doesn't list bedrooms or bathrooms." : ''}</span>`;
+  return html;
+}
+function renderPropertyBox(el, c, opts = {}) {
+  if (!el) return;
+  el.dataset.clientId = c ? c.id : '';
+  if (!c) { el.innerHTML = ''; return; }
+  const addr = (c.address || '').trim();
+  if (!addr) {
+    el.innerHTML = '<div class="contact-line"><span class="lbl">Property</span><span class="prop-muted">No address on file</span></div>';
+    return;
+  }
+  const f = propertyFactsOf(c);
+  let main;
+  if (c.property_info) main = '🏠 ' + escapeHtml(c.property_info);
+  else if (c.property_checked_at) main = `<span class="prop-muted">${escapeHtml(f.reason || 'Not found at the county property appraiser.')}</span>`;
+  else main = '<span class="prop-muted">Not looked up yet</span>';
+  const changed = c.property_checked_at && (c.property_address || '') !== addr;
+  el.innerHTML = `
+    <div class="contact-line"><span class="lbl">Property</span><span class="prop-main">${main}</span></div>
+    <div class="row prop-actions">
+      ${f.found && !changed ? '<button type="button" class="ghost small prop-details-btn">Details ▾</button>' : ''}
+      <button type="button" class="ghost small prop-lookup-btn">${c.property_checked_at ? '↻ Refresh' : '🏠 Look up'}</button>
+      <span class="prop-msg">${changed ? 'The address changed since this was looked up.' : ''}</span>
+    </div>
+    <div class="prop-details" style="display:none">${propertyDetailsHtml(f)}</div>`;
+  const det = el.querySelector('.prop-details');
+  const detBtn = el.querySelector('.prop-details-btn');
+  if (detBtn) detBtn.addEventListener('click', () => {
+    const open = det.style.display === 'none';
+    det.style.display = open ? 'grid' : 'none';
+    detBtn.textContent = open ? 'Details ▴' : 'Details ▾';
+  });
+  el.querySelector('.prop-lookup-btn').addEventListener('click', () => lookupClientProperty(el, c.id, true, opts.onUpdated));
+  if (opts.auto && propertyNeedsLookup(c)) lookupClientProperty(el, c.id, false, opts.onUpdated);
+}
+async function lookupClientProperty(el, clientId, force, onUpdated) {
+  const msg = el.querySelector('.prop-msg');
+  const btn = el.querySelector('.prop-lookup-btn');
+  if (msg) msg.textContent = 'Looking it up at the county property appraiser…';
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`/api/crm/clients/${clientId}/property`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force: !!force }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.error) throw new Error(data.error || ('the server answered ' + res.status));
+    if (String(el.dataset.clientId) !== String(clientId)) return;   // moved on to someone else
+    renderPropertyBox(el, data, { onUpdated });
+    if (onUpdated) onUpdated(data);
+  } catch (err) {
+    if (String(el.dataset.clientId) !== String(clientId)) return;
+    if (msg) msg.textContent = "Couldn't look it up — " + (err.message || err);
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function openClientDetail(id) {
   currentClientId = id;
   resetCdDictation();
@@ -8330,6 +8440,7 @@ async function openClientDetail(id) {
   document.getElementById('cdEmail').textContent = c.email || '—';
   document.getElementById('cdContact').textContent = c.contact_info || '—';
   document.getElementById('cdAddress').textContent = c.address || '—';
+  renderPropertyBox(document.getElementById('cdProperty'), c, { auto: true });
   // Zillow / Property Search for this client's address (same lookups as the
   // Dialer's buttons), using the Map's city/zip for a bare-street address.
   cdLookupAddress = crmAddressWithGeoZip(c) || null;
@@ -8835,12 +8946,29 @@ function renderClMembersCurrent() {
     clMembersCurrentBox.innerHTML = '<div class="empty-state" style="padding:8px 0">No members yet — use "+ Add Client to List" below.</div>';
     return;
   }
-  clMembersCurrentBox.innerHTML = clMembersCurrent.map(m => `
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px">
-      <a href="#" class="cl-member-name-link" data-id="${m.id}" style="color:var(--text)">${escapeHtml(m.name)}${m.phone ? ' · ' + escapeHtml(m.phone) : ''}</a>
+  clMembersCurrentBox.innerHTML = clMembersCurrent.map(m => {
+    const f = propertyFactsOf(m);
+    const prop = m.property_info
+      ? `<div class="cl-member-prop has" data-prop-toggle="${m.id}">🏠 ${escapeHtml(m.property_info)} ▾</div>
+         <div class="prop-details" data-prop-details="${m.id}" style="display:none">${propertyDetailsHtml(f)}</div>`
+      : (m.property_checked_at && m.address ? `<div class="cl-member-prop">🏠 ${escapeHtml(f.reason || 'Not found')}</div>` : '');
+    return `
+    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:8px">
+      <div style="min-width:0; flex:1">
+        <a href="#" class="cl-member-name-link" data-id="${m.id}" style="color:var(--text)">${escapeHtml(m.name)}${m.phone ? ' · ' + escapeHtml(m.phone) : ''}</a>
+        ${prop}
+      </div>
       <button type="button" class="ghost small" data-remove-member="${m.id}">Remove</button>
-    </div>
-  `).join('');
+    </div>`;
+  }).join('');
+  clMembersCurrentBox.querySelectorAll('[data-prop-toggle]').forEach(el => {
+    el.addEventListener('click', () => {
+      const d = clMembersCurrentBox.querySelector(`[data-prop-details="${el.getAttribute('data-prop-toggle')}"]`);
+      const open = d.style.display === 'none';
+      d.style.display = open ? 'grid' : 'none';
+      el.textContent = el.textContent.replace(/[▾▴]$/, open ? '▴' : '▾');
+    });
+  });
   clMembersCurrentBox.querySelectorAll('.cl-member-name-link').forEach(a => {
     a.addEventListener('click', (e) => {
       e.preventDefault();
@@ -8877,7 +9005,10 @@ async function openManageMembers(listId) {
   clMembersListId = listId;
   const res = await fetch(`/api/crm/contact_lists/${listId}`);
   const list = await res.json();
-  clMembersCurrent = list.members.map(m => ({ id: m.id, name: m.name, phone: m.phone }));
+  clMembersCurrent = list.members.map(m => ({ id: m.id, name: m.name, phone: m.phone, address: m.address,
+    property_info: m.property_info, property_facts: m.property_facts, property_checked_at: m.property_checked_at,
+    property_address: m.property_address }));
+  document.getElementById('clMembersPropMsg').style.display = 'none';
   clMembersTitle.textContent = `Members — ${list.name}`;
   document.getElementById('clMembersDesc').value = list.description || '';
   document.getElementById('clMembersDescMsg').textContent = '';
@@ -8920,13 +9051,17 @@ document.getElementById('clMembersCsvBtn').addEventListener('click', async () =>
     let name = prompt('What do you want to name the file?', data.name || 'contact_list');
     if (name === null) return;
     name = name.replace(/[\\/:*?"<>|]/g, '').replace(/\.csv$/i, '').trim() || 'contact_list';
-    const header = ['List', 'Name', 'Phone', 'Email', 'Address', 'Contact info',
+    const header = ['List', 'Name', 'Phone', 'Email', 'Address', 'Property', 'Property type', 'Beds', 'Baths',
+      'Sq ft', 'Year built', 'Units', 'Folio / account #', 'Contact info',
       'Follow-up schedule', 'Next follow-up', 'Last called (Miami time)', 'Added to CRM', 'Notes'];
     const lines = [header.map(csvCell).join(',')];
     data.members.forEach(m => {
       const notes = (m.notes || []).map(n => `[${formatNoteTime(n.created_at)}] ${n.text}`).join('\n');
+      const p = m.property || {};
+      const baths = p.baths || p.half_baths ? `${p.baths || 0}${p.half_baths ? (p.half_baths === 1 ? '.5' : ' + ' + p.half_baths + ' half') : ''}` : '';
       lines.push([
-        data.name, m.name, m.phone, m.email, m.address, m.contact_info,
+        data.name, m.name, m.phone, m.email, m.address, m.property_info || '', p.use_label || '', p.beds || '', baths,
+        p.sqft || '', p.year_built || '', p.units || '', p.folio || '', m.contact_info,
         m.frequency_label, formatDateCsv(m.next_followup_date),
         formatLastCalledCsv(m.last_called_at), formatDateCsv(m.created_at), notes,
       ].map(csvCell).join(','));
@@ -8944,6 +9079,64 @@ document.getElementById('clMembersCsvBtn').addEventListener('click', async () =>
   } catch (err) {
     msg.textContent = "Couldn't download: " + (err.message || err);
   } finally {
+    btn.disabled = false;
+  }
+});
+
+// Look up every member's property (build order #250): runs on the server in
+// the background; this just shows progress and reloads the list when done.
+let clPropJobTimer = null;
+document.getElementById('clMembersPropBtn').addEventListener('click', async () => {
+  const msg = document.getElementById('clMembersPropMsg');
+  const btn = document.getElementById('clMembersPropBtn');
+  const listId = clMembersListId;
+  if (!listId) return;
+  const missing = clMembersCurrent.filter(m => m.address && propertyNeedsLookup(m)).length;
+  let force = false;
+  if (!missing && clMembersCurrent.some(m => m.property_checked_at)) {
+    if (!confirm('Every member with an address was already looked up. Look them all up again?')) return;
+    force = true;
+  }
+  btn.disabled = true;
+  msg.style.display = 'block';
+  msg.textContent = 'Starting…';
+  try {
+    const res = await fetch(`/api/crm/contact_lists/${listId}/property_lookup`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force }),
+    });
+    const job = await res.json().catch(() => ({}));
+    if (!res.ok || job.error) throw new Error(job.error || ('the server answered ' + res.status));
+    const poll = async () => {
+      let j;
+      try {
+        const r = await fetch(`/api/crm/property_jobs/${job.job_id}`);
+        j = await r.json();
+        if (!r.ok) throw new Error(j.error || r.status);
+      } catch (e) {
+        msg.textContent = "Lost track of the lookup — it may still be running. Reopen Manage Members in a minute.";
+        btn.disabled = false;
+        return;
+      }
+      if (j.running) {
+        msg.textContent = `🏠 Looking up properties… ${j.done} of ${j.total || '?'}${j.current ? ' — ' + j.current : ''}`;
+        clPropJobTimer = setTimeout(poll, 1200);
+        return;
+      }
+      const parts = [`${j.found} found`];
+      if (j.not_found) parts.push(`${j.not_found} not found`);
+      if (j.errors) parts.push(`${j.errors} couldn't be checked`);
+      msg.textContent = `Done — ${parts.join(', ')}.` + (j.stopped_reason ? ' ' + j.stopped_reason : '');
+      btn.disabled = false;
+      if (clMembersListId === listId && clMembersOverlay.classList.contains('show')) {
+        const keepMsg = msg.textContent;
+        await openManageMembers(listId);
+        msg.style.display = 'block';
+        msg.textContent = keepMsg;
+      }
+    };
+    poll();
+  } catch (err) {
+    msg.textContent = "Couldn't start the lookup — " + (err.message || err);
     btn.disabled = false;
   }
 });
@@ -10353,7 +10546,7 @@ dialerSourceLookupBtn.addEventListener('click', () => runDialerSource(dialerSour
   }
   await loadDialerList(found.map(r => {
     const fullAddr = composeFullAddress(r.address, r.city, r.state, r.zip);
-    return { name: r.owner, phone: r.phone, address: fullAddr, meta: fullAddr };
+    return { name: r.owner, phone: r.phone, address: fullAddr, meta: fullAddr + (r.property ? ' · ' + r.property : ''), property: r.property || '' };
   }));
 }));
 
@@ -10804,7 +10997,8 @@ function parseCsvRows(text) {
 // that ever changes. Lets a bare paste/upload of URTO's own results CSV
 // (with or without its header row) parse into clean name/phone/address
 // entries instead of one jumbled "name" blob.
-const RESULTS_CSV_FIELDS = ['owner', 'address', 'city', 'state', 'zip', 'phone', 'status', 'notes', 'input_owner_name'];
+// A results file from before build order #250 has 9 columns (no "property"); both shapes still paste.
+const RESULTS_CSV_FIELDS = ['owner', 'address', 'city', 'state', 'zip', 'phone', 'status', 'notes', 'input_owner_name', 'property'];
 
 const CSV_HEADER_ALIASES = {
   name: ['owner', 'name', 'full name', 'client name'],
@@ -10884,11 +11078,12 @@ function parseDialerText(text) {
   const entries = [];
   for (const line of lines) {
     const asCsvRow = splitCsvLine(line);
-    if (asCsvRow.length === RESULTS_CSV_FIELDS.length) {
-      const row = Object.fromEntries(RESULTS_CSV_FIELDS.map((k, i) => [k, asCsvRow[i]]));
+    if (asCsvRow.length === RESULTS_CSV_FIELDS.length || asCsvRow.length === RESULTS_CSV_FIELDS.length - 1) {
+      const row = Object.fromEntries(RESULTS_CSV_FIELDS.map((k, i) => [k, asCsvRow[i] || '']));
       if (row.phone) {
         const fullAddr = composeFullAddress(row.address, row.city, row.state, row.zip);
-        entries.push({ name: row.owner || 'Unknown', phone: row.phone, address: fullAddr, meta: fullAddr });
+        entries.push({ name: row.owner || 'Unknown', phone: row.phone, address: fullAddr,
+                       meta: fullAddr + (row.property ? ' · ' + row.property : ''), property: row.property || '' });
         continue;
       }
       continue;  // a results row with no phone (SKIPPED/NOT_FOUND) has nothing to call
@@ -11487,6 +11682,9 @@ async function updateDialerClientInfo(entry) {
   document.getElementById('dciPhone').textContent = c.phone || '—';
   document.getElementById('dciContact').textContent = c.contact_info || '—';
   document.getElementById('dciAddress').textContent = c.address || '—';
+  renderPropertyBox(document.getElementById('dciProperty'), c, {
+    auto: true, onUpdated: (u) => { if (dialerCurrentClientData && dialerCurrentClientData.id === u.id) Object.assign(dialerCurrentClientData, u); },
+  });
   document.getElementById('dciLastCalled').textContent = formatLastCalled(c.last_called_at);
   renderTierPicker(document.getElementById('dciTierPicker'), document.getElementById('dciTierName'), c);
 

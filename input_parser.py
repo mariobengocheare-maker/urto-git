@@ -216,7 +216,7 @@ def row_fingerprint(row: dict):
 
 OUTPUT_FIELDS = [
     "owner", "address", "city", "state", "zip",
-    "phone", "status", "notes", "input_owner_name",
+    "phone", "status", "notes", "input_owner_name", "property",
 ]
 
 SUFFIXES = {"JR", "SR", "II", "III", "IV", "V"}
@@ -347,6 +347,18 @@ HEADER_ALIASES = {
     "owner_mailing": ["owner mailing", "owner mailing address", "mailing address",
                       "owner address", "owner address 1", "owner street address",
                       "tax owner address 1", "tax owner address", "mail address"],
+    # What the property is, when the file already says (build order #250):
+    # shown in the results' "property" column instead of a live county lookup.
+    "prop_type": ["property type", "property use", "land use", "land use description", "use code description",
+                  "dor description", "property class", "use description", "property use description",
+                  "building type", "property subtype"],
+    "prop_beds": ["bedrooms", "beds", "bedroom count", "total bedrooms", "bedrooms total"],
+    "prop_baths": ["bathrooms", "baths", "bathroom count", "total bathrooms", "baths total", "bathrooms total"],
+    "prop_sqft": ["living area", "total living heated area", "living sq ft", "living square feet", "heated area",
+                  "building sq ft", "building square feet", "square feet", "sq ft", "sqft", "total living area",
+                  "building area", "living area sq ft", "gross building area"],
+    "prop_year": ["year built", "actual year built", "yr built", "effective year built"],
+    "prop_units": ["number of units", "units", "unit count", "total units", "residential units"],
 }
 
 # Canonical fields that are allowed to come from a "mailing" column.
@@ -829,6 +841,20 @@ def _owner_mailing(raw_row: dict, headers: dict) -> str:
     return f"{line}, {tail}" if tail else line
 
 
+def _property_hint(raw_row: dict, headers: dict) -> str:
+    """One-line "what the property is" from the file's own columns, or ""."""
+    if not any(k in headers for k in ("prop_type", "prop_beds", "prop_sqft", "prop_year")):
+        return ""
+    vals = {k: _strip_float_artifacts(_get(raw_row, headers.get(k))) for k in
+            ("prop_type", "prop_beds", "prop_baths", "prop_sqft", "prop_year", "prop_units")}
+    if not vals["prop_type"]:
+        return ""   # no property type in the file: the live county lookup says more
+    import property_facts
+    f = property_facts.facts_from_parts(vals["prop_type"], vals["prop_beds"], vals["prop_baths"],
+                                        vals["prop_sqft"], vals["prop_year"], vals["prop_units"])
+    return f.get("summary") or ""
+
+
 def convert_row(raw_row: dict, headers: dict, name_order: str = "last_first") -> dict:
     out = {
         "owner_name_raw": "",
@@ -842,6 +868,7 @@ def convert_row(raw_row: dict, headers: dict, name_order: str = "last_first") ->
         "zip": _clean_zip(_get(raw_row, headers.get("zip"))),
         "owner_zip": _clean_zip(_get(raw_row, headers.get("owner_zip"))),
         "owner_mailing": _owner_mailing(raw_row, headers),
+        "property_hint": _property_hint(raw_row, headers),
         "skip_reason": "",
     }
 
@@ -998,4 +1025,5 @@ def build_output_row(row: dict, result: dict) -> dict:
         "status": result.get("status", ""),
         "notes": result.get("notes", ""),
         "input_owner_name": row.get("owner_name_raw", ""),
+        "property": row.get("property_info") or row.get("property_hint", ""),
     }

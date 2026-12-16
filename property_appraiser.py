@@ -56,7 +56,7 @@ import time
 
 from playwright.sync_api import TimeoutError as PWTimeoutError
 
-PROPERTY_SEARCH_URL = "https://www.miamidade.gov/Apps/PA/PropertySearch/"
+PROPERTY_SEARCH_URL = "https://apps.miamidadepa.gov/PropertySearch/#/"   # the old www.miamidade.gov link redirects here through a Cloudflare check
 
 # Sunbiz turned out to sit behind a Cloudflare bot-check that could serve a
 # "Just a moment..." interstitial instead of the real page (confirmed live,

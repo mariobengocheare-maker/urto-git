@@ -39,6 +39,7 @@ def crm_create_client():
             list_ids=data.get("list_ids"),
             start_date=(data.get("start_date") or "").strip() or None,
             email=(data.get("email") or "").strip() or None,
+            property_info=(data.get("property_info") or "").strip() or None,
         )
     except crm.DuplicatePhoneError as e:
         return jsonify({"error": str(e)}), 409
@@ -275,6 +276,56 @@ def crm_export_contact_list(list_id):
     if not data:
         abort(404)
     return jsonify(data)
+
+
+# Property details (build order #250) -- what the property at an address is
+# (type, beds/baths, sq ft, year built), from the county property appraiser.
+@crm_bp.route("/api/crm/clients/<int:client_id>/property", methods=["POST"])
+def crm_client_property(client_id):
+    data = request.get_json(silent=True) or {}
+    try:
+        c = crm.lookup_client_property(client_id, force=bool(data.get("force")))
+    except crm.PropertyLookupError as exc:
+        return jsonify({"error": str(exc)}), 502
+    if not c:
+        abort(404)
+    return jsonify(c)
+
+
+@crm_bp.route("/api/crm/property_lookup", methods=["GET"])
+def crm_property_lookup():
+    """One-off lookup by address (a Dialer entry that isn't a CRM client)."""
+    address = (request.args.get("address") or "").strip()
+    try:
+        facts = crm.property_facts.lookup(address, (request.args.get("zip") or "").strip(),
+                                          county=(request.args.get("county") or "").strip())
+    except crm.PropertyLookupError as exc:
+        return jsonify({"error": str(exc)}), 502
+    return jsonify(facts)
+
+
+@crm_bp.route("/api/crm/contact_lists/<int:list_id>/property_lookup", methods=["POST"])
+def crm_contact_list_property_lookup(list_id):
+    if not crm.get_contact_list(list_id):
+        abort(404)
+    data = request.get_json(silent=True) or {}
+    return jsonify(crm.start_property_job(list_id, force=bool(data.get("force"))))
+
+
+@crm_bp.route("/api/crm/property_jobs/<job_id>", methods=["GET"])
+def crm_property_job(job_id):
+    job = crm.get_property_job(job_id)
+    if not job:
+        abort(404)
+    return jsonify(job)
+
+
+@crm_bp.route("/api/crm/property_jobs/<job_id>/cancel", methods=["POST"])
+def crm_property_job_cancel(job_id):
+    job = crm.cancel_property_job(job_id)
+    if not job:
+        abort(404)
+    return jsonify(job)
 
 
 @crm_bp.route("/api/crm/contact_lists/<int:list_id>", methods=["PUT"])
