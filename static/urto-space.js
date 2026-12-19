@@ -36,12 +36,23 @@ let logoIntroT = 0;
 let introCamT = 0;
 let hoveredOrb = null;
 let flight = null; // { from, to, t } camera fly-in on orb click
+// Resting camera distance: pulled back from 34 once all nine sections became
+// orbs, so the outer ones don't fill the screen when they swing forward.
+const REST_Z = 41;
 
+// Every URTO section is an orb (build order #252). Orbs share four orbit
+// shells, spread evenly around each shell so labels never pile up; colours
+// match the section colours the rest of the app uses (static/urto-cosmos.js).
 const ORB_DEFS = [
-  { key: 'lookup', label: 'SKIP TRACE', caption: 'Enter URTO Skip Trace →', color: 0x38d9ff, radius: 17.5, speed: 0.12, phase: 0.0, tiltX: 0.42, tiltZ: 0.10, bobSpeed: 1.1 },
-  { key: 'crm', label: 'CRM', caption: 'Enter URTO CRM →', color: 0xa78bfa, radius: 21.5, speed: -0.09, phase: 2.1, tiltX: -0.30, tiltZ: 0.24, bobSpeed: 0.8 },
-  { key: 'dialer', label: 'DIALER', caption: 'Enter URTO Dialer →', color: 0xf472b6, radius: 25.5, speed: 0.075, phase: 4.2, tiltX: 0.16, tiltZ: -0.34, bobSpeed: 0.95 },
-  { key: 'txn', label: 'TRANSACTIONS', caption: 'Enter Transaction Manager →', color: 0xf5c451, radius: 29.5, speed: -0.06, phase: 5.6, tiltX: 0.08, tiltZ: 0.30, bobSpeed: 0.7 },
+  { key: 'lookup', label: 'SKIP TRACE', caption: 'Enter URTO Skip Trace →', color: 0x38d9ff, radius: 16.5, speed: 0.11, phase: 0.0, tiltX: 0.42, tiltZ: 0.10, bobSpeed: 1.1 },
+  { key: 'whiteboard', label: 'WHITEBOARD', caption: 'Enter the Whiteboard →', color: 0xe2e8f0, radius: 16.5, speed: 0.11, phase: Math.PI, tiltX: 0.42, tiltZ: 0.10, bobSpeed: 0.9 },
+  { key: 'crm', label: 'CRM', caption: 'Enter URTO CRM →', color: 0xa78bfa, radius: 21, speed: -0.085, phase: 2.1, tiltX: -0.30, tiltZ: 0.24, bobSpeed: 0.8 },
+  { key: 'eos', label: 'EOS & ROCKS', caption: 'Enter EOS & Rocks →', color: 0x60a5fa, radius: 21, speed: -0.085, phase: 2.1 + Math.PI, tiltX: -0.30, tiltZ: 0.24, bobSpeed: 1.0 },
+  { key: 'dialer', label: 'DIALER', caption: 'Enter URTO Dialer →', color: 0xf472b6, radius: 25.5, speed: 0.07, phase: 4.2, tiltX: 0.16, tiltZ: -0.34, bobSpeed: 0.95 },
+  { key: 'showing', label: 'SHOWINGDAY', caption: 'Enter ShowingDay →', color: 0xfb923c, radius: 25.5, speed: 0.07, phase: 4.2 + Math.PI, tiltX: 0.16, tiltZ: -0.34, bobSpeed: 0.85 },
+  { key: 'txn', label: 'TRANSACTIONS', caption: 'Enter Transaction Manager →', color: 0xf5c451, radius: 30, speed: -0.055, phase: 5.6, tiltX: 0.08, tiltZ: 0.30, bobSpeed: 0.7 },
+  { key: 'map', label: 'MAP', caption: 'Enter the Market Map →', color: 0x2dd4bf, radius: 30, speed: -0.055, phase: 5.6 + 2.094, tiltX: 0.08, tiltZ: 0.30, bobSpeed: 0.8 },
+  { key: 'commission', label: 'COMMISSIONS', caption: 'Enter the Commission Tracker →', color: 0x4ade80, radius: 30, speed: -0.055, phase: 5.6 + 4.189, tiltX: 0.08, tiltZ: 0.30, bobSpeed: 0.75 },
 ];
 
 function makeRadialTexture(inner, outer) {
@@ -223,7 +234,7 @@ function buildOrbs() {
     hit.userData.orbKey = def.key;
     holder.add(hit);
 
-    const light = new THREE.PointLight(def.color, 55, 55, 2);
+    const light = new THREE.PointLight(def.color, 40, 45, 2);
     holder.add(light);
 
     orbs.push({ def, orbitGroup, holder, core, glow, label, hit, light, hoverT: 0 });
@@ -389,7 +400,7 @@ function tick() {
     if (flight.t >= 1) {
       const key = flight.key;
       flight = null;
-      camera.position.set(0, 0, 34);
+      camera.position.set(0, 0, REST_Z);
       introCamT = 1;
       if (window.__urtoEnterSection) window.__urtoEnterSection(key);
       // fade resets when the scene is shown again
@@ -399,7 +410,7 @@ function tick() {
     if (introCamT < 1) {
       introCamT = Math.min(introCamT + dt / 2.4, 1);
     }
-    const z = 108 + (34 - 108) * easeOutCubic(introCamT);
+    const z = 108 + (REST_Z - 108) * easeOutCubic(introCamT);
     camera.position.z += (z - camera.position.z) * 0.5;
     camera.position.x += (mouse.x * 2.4 - camera.position.x) * 0.03;
     camera.position.y += (-mouse.y * 1.7 - camera.position.y) * 0.03;
@@ -453,7 +464,7 @@ function tick() {
     orb.core.scale.setScalar(s);
     orb.glow.scale.setScalar(6.5 * (1 + orb.hoverT * 0.45));
     orb.core.material.emissiveIntensity = 0.85 + orb.hoverT * 0.9;
-    orb.light.intensity = 55 + orb.hoverT * 75;
+    orb.light.intensity = 40 + orb.hoverT * 75;
   }
 
   updateHover();

@@ -3831,6 +3831,12 @@ def list_contact_lists() -> list:
         d["member_count"] = conn.execute(
             "SELECT COUNT(*) AS n FROM contact_list_members WHERE list_id = ?", (row["id"],)
         ).fetchone()["n"]
+        # First few member names, drawn as a small floating cluster of orbs
+        # on the list's card (build order #252).
+        d["member_preview"] = [r["name"] for r in conn.execute(
+            "SELECT c.name FROM contact_list_members m JOIN clients c ON c.id = m.client_id "
+            "WHERE m.list_id = ? ORDER BY c.name COLLATE NOCASE LIMIT 8", (row["id"],)
+        ).fetchall()]
         result.append(d)
     conn.close()
     return result
