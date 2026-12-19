@@ -2764,6 +2764,8 @@
         <option value="loaded">As loaded</option>
         <option value="recent">Last called — most recent first</option>
         <option value="oldest">Last called — oldest first</option>
+        <option value="most_calls">Times called — most first</option>
+        <option value="fewest_calls">Times called — fewest first</option>
       </select>
       <span class="dialer-sort-msg" id="dialerSortMsg"></span>
     </div>
@@ -11516,7 +11518,13 @@ function renderDialerListRows() {
   dialerList.forEach((e, i) => {
     const row = document.createElement('div');
     row.className = 'dialer-list-row' + (i === dialerIndex ? ' current' : '');
-    const last = showLast ? `<span class="dl-last">${escapeHtml(e.lastCalledAt ? formatLastCalled(e.lastCalledAt) : 'Never called')}</span>` : '';
+    let last = '';
+    if (dialerSortIsByCount()) {
+      const n = e.callCount || 0;
+      last = `<span class="dl-last">${n === 0 ? 'Never called' : (n === 1 ? 'Called 1 time' : `Called ${n} times`)}</span>`;
+    } else if (showLast) {
+      last = `<span class="dl-last">${escapeHtml(e.lastCalledAt ? formatLastCalled(e.lastCalledAt) : 'Never called')}</span>`;
+    }
     row.innerHTML = `<span>${escapeHtml(e.name || 'Unknown')}${e.clientId ? ' 📇' : ''}</span>${last}<span>${escapeHtml(e.phone || '')}</span>`;
     row.addEventListener('click', () => { dialerIndex = i; renderDialerCard(); });
     dialerListEl.appendChild(row);
@@ -11534,7 +11542,7 @@ const dialerSortMsg = document.getElementById('dialerSortMsg');
 let dialerSortMode = 'loaded';
 try {
   const saved = localStorage.getItem('urtoDialerSort');
-  if (['loaded', 'recent', 'oldest'].includes(saved)) dialerSortMode = saved;
+  if (['loaded', 'recent', 'oldest', 'most_calls', 'fewest_calls'].includes(saved)) dialerSortMode = saved;
 } catch (e) { /* storage blocked: default order */ }
 dialerSortSelect.value = dialerSortMode;
 
@@ -11544,8 +11552,20 @@ function dialerPhoneKey(raw) {   // same as crm._normalize_phone_key
   return d;
 }
 
+// "Times called" sorts (build order #251): how many Dialer calls each person
+// has had (skips don't count). Ties -- e.g. everyone never called -- go A-Z.
+function dialerSortIsByCount() {
+  return dialerSortMode === 'most_calls' || dialerSortMode === 'fewest_calls';
+}
+
 function compareDialerEntries(a, b) {
   if (dialerSortMode === 'loaded') return (a._loadOrder ?? 0) - (b._loadOrder ?? 0);
+  if (dialerSortIsByCount()) {
+    const na = a.callCount || 0, nb = b.callCount || 0;
+    if (na !== nb) return dialerSortMode === 'most_calls' ? nb - na : na - nb;
+    const byName = (a.name || '').localeCompare(b.name || '', 'en', { sensitivity: 'base' });
+    return byName || (a._loadOrder ?? 0) - (b._loadOrder ?? 0);
+  }
   const ta = a.lastCalledAt || '', tb = b.lastCalledAt || '';
   if (ta !== tb) {
     if (!ta) return dialerSortMode === 'recent' ? 1 : -1;   // never called
@@ -11567,6 +11587,9 @@ async function applyDialerSort() {
         const byClient = e.clientId ? (map.by_client || {})[String(e.clientId)] : '';
         const byPhone = (map.by_phone || {})[dialerPhoneKey(e.phone)] || '';
         e.lastCalledAt = [byClient || '', byPhone].sort().pop() || '';
+        const nPhone = (map.count_by_phone || {})[dialerPhoneKey(e.phone)] || 0;
+        const nClient = e.clientId ? ((map.count_by_client || {})[String(e.clientId)] || 0) : 0;
+        e.callCount = Math.max(nPhone, nClient);
       }
       dialerSortMsg.textContent = '';
     } catch (err) {
@@ -12079,6 +12102,7 @@ function logCallForEntry(entry) {
       if (data && data.goal) renderCallGoal(data.goal);
       if (data && data.id) {
         entry.lastCalledAt = data.called_at || entry.lastCalledAt;
+        if (!data.duplicate && typeof entry.callCount === 'number') entry.callCount += 1;
         if (dialerSortMode !== 'loaded') renderDialerListRows();
         if (!dialerLastCall || dialerLastCall.id !== data.id) dialerLastCall = { id: data.id, entry, outcome: null };
         if (dialerList[dialerIndex] === entry) renderDialerOutcomeRow(entry);

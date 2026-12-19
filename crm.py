@@ -6696,12 +6696,38 @@ def get_call_year(year: int) -> dict:
 
 
 def get_last_called_map() -> dict:
-    """When each number / CRM client was last called, for sorting a Dialer
-    list by "last called". by_phone is keyed by _normalize_phone_key() and
-    covers every Dialer call (CRM client or not); by_client is each client's
-    own last_called_at. Values are ISO "YYYY-MM-DDTHH:MM:SS" Miami times."""
+    """When each number / CRM client was last called, and how many times, for
+    sorting a Dialer list by "last called" or "times called". by_phone is
+    keyed by _normalize_phone_key() and covers every Dialer call (CRM client
+    or not); by_client is each client's own last_called_at. Values are ISO
+    "YYYY-MM-DDTHH:MM:SS" Miami times. count_by_phone / count_by_client are
+    call counts (skips never count): a client's count is every Dialer call
+    tied to them plus unlinked calls to their number, or their own call
+    history if that's larger (build order #251)."""
     conn = get_conn()
     by_phone, by_client = {}, {}
+    count_by_phone, count_by_client = {}, {}
+    unlinked_by_phone = {}
+    for r in conn.execute("SELECT phone, client_id, COUNT(*) AS n FROM dialer_calls "
+                          "GROUP BY phone, client_id").fetchall():
+        k = _normalize_phone_key(r["phone"])
+        if k:
+            count_by_phone[k] = count_by_phone.get(k, 0) + r["n"]
+        if r["client_id"]:
+            ck = str(r["client_id"])
+            count_by_client[ck] = count_by_client.get(ck, 0) + r["n"]
+        elif k:
+            unlinked_by_phone[k] = unlinked_by_phone.get(k, 0) + r["n"]
+    for r in conn.execute("SELECT id, phone FROM clients WHERE phone IS NOT NULL AND phone != ''").fetchall():
+        k = _normalize_phone_key(r["phone"])
+        if k and unlinked_by_phone.get(k):
+            ck = str(r["id"])
+            count_by_client[ck] = count_by_client.get(ck, 0) + unlinked_by_phone[k]
+    for r in conn.execute("SELECT client_id, COUNT(*) AS n FROM call_log "
+                          "WHERE COALESCE(kind, 'call') = 'call' GROUP BY client_id").fetchall():
+        if r["client_id"]:
+            ck = str(r["client_id"])
+            count_by_client[ck] = max(count_by_client.get(ck, 0), r["n"])
 
     def keep(d, k, at):
         if k and at and (k not in d or at > d[k]):
@@ -6717,7 +6743,8 @@ def get_last_called_map() -> dict:
         keep(by_client, str(r["id"]), r["last_called_at"])
         keep(by_phone, _normalize_phone_key(r["phone"]), r["last_called_at"])
     conn.close()
-    return {"by_phone": by_phone, "by_client": by_client}
+    return {"by_phone": by_phone, "by_client": by_client,
+            "count_by_phone": count_by_phone, "count_by_client": count_by_client}
 
 
 def log_dialer_call(name: str = "", phone: str = "", client_id=None) -> dict:
