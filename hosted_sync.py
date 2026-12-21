@@ -134,6 +134,10 @@ def _ensure_logged_in(config: dict):
             "Couldn't log into the hosted server with the saved username/password. "
             "Check them under Sync Settings."
         )
+    if res.status_code in (502, 503) and "json" not in res.headers.get("Content-Type", "").lower():
+        # Render's own page while URTO Cloud restarts: handle it like no
+        # internet so the PC answers from its saved copy (build order #256).
+        raise HostedOfflineError("URTO Cloud is restarting — try again in a minute.")
     raise HostedUnreachableError(
         f"The hosted server returned an unexpected response (status {res.status_code}) -- "
         "it may be redeploying or briefly unavailable. This is not necessarily a wrong "
@@ -257,6 +261,14 @@ def proxy_request(flask_request, subpath_with_prefix: str):
             502,
             {"Content-Type": "application/json"},
         )
+
+    # Render answers 502/503 with its own (non-JSON) page for a minute or two
+    # while URTO Cloud restarts after every update. That request never
+    # reached URTO, so it's handled like no internet: the PC answers from its
+    # saved copy and queues changes until the cloud is back (build order #256).
+    # URTO's own errors are always JSON, so those still pass through as-is.
+    if res.status_code in (502, 503) and "json" not in res.headers.get("Content-Type", "").lower():
+        return unreachable
 
     out_headers = {}
     for h in ("Content-Type", "Content-Disposition", "Content-Length"):

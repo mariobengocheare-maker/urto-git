@@ -9626,14 +9626,61 @@ document.getElementById('dciCallHistoryLink').addEventListener('click', (e) => {
   if (entry) openCallHistory(entry.clientId, entry.name);
 });
 
+// Posts JSON and waits out a cloud restart. URTO Cloud goes away for a minute
+// or two after every update; an answer of 502/503/504 (or none at all) is
+// retried for up to about two minutes instead of failing straight away, and
+// onWait(text) can show that it's still trying. Any other answer comes back
+// at once with the server's own reason in .error (build order #256).
+async function postJsonPatiently(url, body, onWait) {
+  const started = Date.now();
+  for (let attempt = 1; ; attempt++) {
+    let res = null;
+    try {
+      res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    } catch (e) { res = null; }
+    let data = null;
+    if (res) { try { data = await res.json(); } catch (e) { data = null; } }
+    if (res && res.ok && !(data && data.error)) return { ok: true, status: res.status, data };
+    const restarting = !res || [502, 503, 504].includes(res.status);
+    const out = {
+      ok: false, status: res ? res.status : 0, data,
+      error: (data && data.error) ? data.error
+        : !res ? "couldn't reach URTO's server"
+        : restarting ? `URTO Cloud isn't answering (HTTP ${res.status}) — it restarts for a minute or two after each update`
+        : `the server answered with an error (HTTP ${res.status})`,
+    };
+    if (!restarting || Date.now() - started > 120000) return out;
+    if (onWait) onWait(`URTO Cloud is restarting — still trying to save (try ${attempt + 1})…`);
+    await new Promise(r => setTimeout(r, Math.min(2000 + attempt * 1500, 8000)));
+  }
+}
+
+// Saves a note on a CRM client. Returns { ok, error, gone } -- gone is true
+// when that client no longer exists (deleted or merged away).
+async function saveClientNote(clientId, text, onWait) {
+  const r = await postJsonPatiently(`/api/crm/clients/${clientId}/notes`, { text }, onWait);
+  return { ok: r.ok, error: r.error, gone: r.status === 404 };
+}
+
+let cdNoteSaving = false;
 document.getElementById('cdAddNoteBtn').addEventListener('click', async () => {
   const input = document.getElementById('cdNoteInput');
+  const btn = document.getElementById('cdAddNoteBtn');
   const text = input.value.trim();
-  if (!text) return;
-  await fetch(`/api/crm/clients/${currentClientId}/notes`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
-  });
-  openClientDetail(currentClientId);
+  if (!text || cdNoteSaving) return;
+  const clientId = currentClientId;
+  cdNoteSaving = true; btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const r = await saveClientNote(clientId, text, msg => { btn.textContent = 'Still saving…'; btn.title = msg; });
+    if (r.ok) {
+      if (currentClientId === clientId) { input.value = ''; openClientDetail(clientId); }
+    } else {
+      alert(r.gone ? 'This client no longer exists — it may have been deleted. Your note was not saved.'
+                   : `Couldn't save the note — ${r.error}. Your note is still in the box; try Add Note again.`);
+    }
+  } finally {
+    cdNoteSaving = false; btn.disabled = false; btn.textContent = 'Add Note'; btn.title = '';
+  }
 });
 
 // Voice-dictated notes, now available on a client's own card in the CRM --
@@ -13097,57 +13144,71 @@ dictateTypeBtn.addEventListener('click', () => {
   openReview('');
 });
 
+let dictateSaving = false;
 document.getElementById('dictateSaveBtn').addEventListener('click', async () => {
+  const saveBtn = document.getElementById('dictateSaveBtn');
   const text = dictateSummary.value.trim();
   if (!text) { showDictateError('Note is empty.'); return; }
+  if (dictateSaving) return;
   const entry = dialerList[dialerIndex];
   if (!entry) return;
+  dictateSaving = true;
+  saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
+  dictateError.style.display = 'none';
+  const here = () => dialerList[dialerIndex] === entry;   // still on this person's card?
+  const onWait = msg => { if (here()) { dictateOk.textContent = '⏳ ' + msg; dictateOk.style.display = 'block'; } };
+  const fail = msg => {
+    if (here()) {
+      dictateOk.style.display = 'none';
+      showDictateError(`Couldn't save the note — ${msg}. Your note is still in the box; tap Save note again.`);
+    } else {
+      alert(`Couldn't save your note for ${entry.name || entry.phone} — ${msg}.\n\nYour note:\n${text}`);
+    }
+  };
+  try {
+    let createdName = '';
+    for (let round = 0; round < 2; round++) {
+      let clientId = entry.clientId;
+      // If this person isn't in the CRM yet, create a lightweight contact from
+      // the dial entry so the note has somewhere permanent to live.
+      if (!clientId) {
+        const name = (entry.name && entry.name !== 'Unknown') ? entry.name : (entry.phone || 'New lead');
+        const [m] = await findPreviouslyDeleted([{ name, phone: entry.phone }]);
+        if (m && !confirm(
+          `Are you sure? You've deleted this contact before — ${m.name}, deleted on ${formatDeletedOn(m.deleted_at)}.`
+          + `\n\nSaving this note adds them back to your CRM. Continue?`
+        )) return;
+        const c = await postJsonPatiently('/api/crm/clients', {
+          name, phone: entry.phone || '', address: entry.address || '', frequency_key: 'none',
+        }, onWait);
+        if (c.ok) {
+          clientId = c.data.id; createdName = name;
+        } else if (c.status === 409 && c.data && c.data.existing_client_id) {
+          // The number is already a CRM client the list just hadn't matched
+          // yet: the note goes on that client.
+          clientId = c.data.existing_client_id;
+        } else { fail(c.error); return; }
+        entry.clientId = clientId;   // later notes on this entry stay together
+      }
+      const r = await saveClientNote(clientId, text, onWait);
+      if (r.ok) break;
+      if (r.gone && round === 0) { entry.clientId = null; createdName = ''; continue; }   // client was deleted: make a new one
+      fail(r.error); return;
+    }
 
-  let clientId = entry.clientId;
-  let createdName = '';
-
-  // If this person isn't in the CRM yet, create a lightweight contact from the
-  // dial entry so the note has somewhere permanent to live — the same way a
-  // realtor would jot "called them, left a message" against a lead.
-  if (!clientId) {
-    const name = (entry.name && entry.name !== 'Unknown') ? entry.name
-               : (entry.phone || 'New lead');
-    const [m] = await findPreviouslyDeleted([{ name, phone: entry.phone }]);
-    if (m && !confirm(
-      `Are you sure? You've deleted this contact before — ${m.name}, deleted on ${formatDeletedOn(m.deleted_at)}.`
-      + `\n\nSaving this note adds them back to your CRM. Continue?`
-    )) return;
-    const res = await fetch('/api/crm/clients', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name,
-        phone: entry.phone || '',
-        address: entry.address || '',
-        frequency_key: 'none',
-      }),
-    });
-    if (!res.ok) { showDictateError('Could not save the note. Try again.'); return; }
-    const c = await res.json();
-    clientId = c.id;
-    entry.clientId = clientId;   // subsequent notes on this entry stay together
-    createdName = name;
+    // Refresh the dialer UI for this entry: the CRM panel + note list appear,
+    // the "Add to CRM" button hides, and the list row gets its 📇.
+    // renderDialerCard resets the dictation box, so show the confirmation after.
+    if (createdName) loadClients();   // keep the CRM tab's client list in sync
+    if (here()) {
+      renderDialerCard();
+      dictateOk.textContent = createdName ? `✓ Saved — ${createdName} added to your CRM` : '✓ Saved to notes';
+      dictateOk.style.display = 'block';
+    }
+  } finally {
+    dictateSaving = false;
+    saveBtn.disabled = false; saveBtn.textContent = 'Save note';
   }
-
-  const noteRes = await fetch(`/api/crm/clients/${clientId}/notes`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
-  });
-  if (!noteRes.ok) { showDictateError('Could not save the note. Try again.'); return; }
-
-  // Refresh the dialer UI for this entry: the CRM panel + note list appear, the
-  // "Add to CRM" button hides, and the list row gets its 📇. renderDialerCard
-  // resets the dictation box, so show the confirmation right after.
-  if (dialerList[dialerIndex] === entry) renderDialerCard();
-  if (createdName) loadClients();   // keep the CRM tab's client list in sync
-
-  dictateOk.textContent = createdName
-    ? `✓ Saved — ${createdName} added to your CRM`
-    : '✓ Saved to notes';
-  dictateOk.style.display = 'block';
 });
 
 document.getElementById('dictateDiscardBtn').addEventListener('click', resetDictation);

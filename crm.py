@@ -2846,8 +2846,9 @@ class DuplicatePhoneError(Exception):
     number. A person can belong to multiple Contact Lists, but two separate
     CRM clients sharing one phone number is almost always the same person
     getting added twice — see Mario's explicit request."""
-    def __init__(self, existing_client_name):
+    def __init__(self, existing_client_name, existing_client_id=None):
         self.existing_client_name = existing_client_name
+        self.existing_client_id = existing_client_id
         super().__init__(f"This phone number is already in your CRM, under {existing_client_name}.")
 
 
@@ -2974,7 +2975,7 @@ def create_client(name, phone, contact_info, address, frequency_key, custom_amou
                   property_info=None) -> dict:
     dup = find_client_by_phone(phone)
     if dup:
-        raise DuplicatePhoneError(dup["name"])
+        raise DuplicatePhoneError(dup["name"], dup["id"])
     label, interval_days = resolve_interval_days(frequency_key, custom_amount, custom_unit)
     created_at = _today().isoformat()
     next_followup_date = None
@@ -3086,7 +3087,7 @@ def get_client(client_id) -> dict:
 def update_client(client_id, name, phone, contact_info, address, frequency_key, custom_amount, custom_unit, list_ids=None, email=None) -> dict:
     dup = find_client_by_phone(phone, exclude_id=client_id)
     if dup:
-        raise DuplicatePhoneError(dup["name"])
+        raise DuplicatePhoneError(dup["name"], dup["id"])
     label, interval_days = resolve_interval_days(frequency_key, custom_amount, custom_unit)
 
     conn = get_conn()

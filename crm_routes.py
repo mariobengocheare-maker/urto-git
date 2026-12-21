@@ -42,7 +42,7 @@ def crm_create_client():
             property_info=(data.get("property_info") or "").strip() or None,
         )
     except crm.DuplicatePhoneError as e:
-        return jsonify({"error": str(e)}), 409
+        return jsonify({"error": str(e), "existing_client_id": e.existing_client_id}), 409
     except (ValueError, TypeError):
         return jsonify({"error": "Invalid custom follow-up amount"}), 400
     return jsonify(client)
@@ -109,7 +109,7 @@ def crm_update_client(client_id):
             email=(data.get("email") or "").strip() or None,
         )
     except crm.DuplicatePhoneError as e:
-        return jsonify({"error": str(e)}), 409
+        return jsonify({"error": str(e), "existing_client_id": e.existing_client_id}), 409
     except (ValueError, TypeError):
         return jsonify({"error": "Invalid custom follow-up amount"}), 400
     if not client:
