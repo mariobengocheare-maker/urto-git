@@ -446,12 +446,16 @@ void main(){
   function decorateTopbar() {
     const brand = document.querySelector('.topbar .brand');
     if (!brand || brand.querySelector('.lux-mark')) return;
-    const svg = brand.querySelector(':scope > svg');
+    // The app's logo (the glass house) — same picture as the phone and PC icon.
+    const old = brand.querySelector(':scope > svg, :scope > .brand-logo');
+    const src = (old && old.tagName === 'IMG' && old.getAttribute('src')) || '/static/urto_mark.png';
     const mark = document.createElement('span');
     mark.className = 'lux-mark';
     mark.setAttribute('aria-hidden', 'true');
-    mark.innerHTML = '<svg viewBox="0 0 32 32"><path d="M16 6 L27 15 H23 V26 H9 V15 H5 Z" fill="#fff"/><rect x="13" y="18" width="6" height="8" fill="#0a0a0f"/></svg>';
-    if (svg) svg.replaceWith(mark); else brand.prepend(mark);
+    const img = document.createElement('img');
+    img.src = src; img.alt = '';
+    mark.appendChild(img);
+    if (old) old.replaceWith(mark); else brand.prepend(mark);
     const crumb = document.createElement('span');
     crumb.className = 'lux-crumb';
     crumb.innerHTML = '<i>/</i><span class="lux-crumb-txt"></span>';

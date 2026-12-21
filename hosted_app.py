@@ -37,7 +37,23 @@ from crm_routes import crm_bp
 app = Flask(__name__)
 app.register_blueprint(crm_bp)
 
-APP_VERSION = "1.47.0-hosted"
+def _shared_app_version():
+    # The same version number the PC app shows (APP_VERSION in app.py), read
+    # from its source text so app.py itself is never imported here. It also
+    # cache-busts the page's scripts and icons (?v=...), so it must change on
+    # every shipped update -- it used to be a fixed "1.47.0-hosted" string.
+    import re
+    from pathlib import Path
+    try:
+        m = re.search(r'^APP_VERSION\s*=\s*"([^"]+)"', (Path(__file__).resolve().parent / "app.py").read_text(encoding="utf-8"), re.M)
+        if m:
+            return m.group(1)
+    except OSError:
+        pass
+    return "unknown"
+
+
+APP_VERSION = _shared_app_version()
 
 # Render redeploys automatically on every git push -- there's no per-PC
 # "updater" moment to read back the way the desktop app's
@@ -129,7 +145,7 @@ def login():
                 next_url = url_for("index")
             return redirect(next_url)
         error = "Wrong username or password."
-    return render_template("login.html", error=error, next=request.args.get("next", ""))
+    return render_template("login.html", error=error, next=request.args.get("next", ""), app_version=APP_VERSION)
 
 
 @app.route("/logout", methods=["POST"])

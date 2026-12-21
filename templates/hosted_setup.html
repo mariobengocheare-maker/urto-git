@@ -4,16 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>URTO — Connect to URTO Cloud</title>
+<link rel="icon" type="image/png" href="/static/urto_favicon.png">
 <style>
   :root {
     color-scheme: dark;
     --gold: #c9a227;
     --gold-bright: #d4af37;
-    --bg: #0c1220;
-    --card-bg: #131c2e;
+    --bg: #060609;
+    --card-bg: #0f0f15;
     --text: #e7e9ee;
-    --text-secondary: #97a2b8;
-    --border: #263349;
+    --text-secondary: #9a9aa8;
+    --border: #24242e;
     --danger-bg: rgba(255, 99, 99, .16);
     --danger-fg: #ff8a8a;
     --info-bg: rgba(139, 172, 219, .14);
@@ -21,7 +22,7 @@
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-    background: radial-gradient(ellipse at top, #16233c 0%, var(--bg) 60%);
+    background: radial-gradient(ellipse at 20% 0%, rgba(124,58,237,.22) 0%, transparent 55%), radial-gradient(ellipse at 90% 100%, rgba(8,145,178,.16) 0%, transparent 55%), var(--bg);
     color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     padding: 24px;
   }
@@ -31,9 +32,8 @@
   }
   .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
   .brand-mark {
-    width: 36px; height: 36px; border-radius: 9px;
-    background: linear-gradient(145deg, var(--gold-bright), var(--gold));
-    display: flex; align-items: center; justify-content: center; font-weight: 800; color: #1c1503; font-size: 1.1rem;
+    width: 40px; height: 40px; border-radius: 10px; display: block; flex: none;
+    box-shadow: 0 0 26px -8px rgba(167, 139, 250, .8), 0 0 0 1px rgba(255,255,255,.06);
   }
   .brand h1 { font-size: 1.15rem; margin: 0; letter-spacing: .04em; }
   .brand p { margin: 0; font-size: .72rem; color: var(--text-secondary); letter-spacing: .08em; text-transform: uppercase; }
@@ -56,7 +56,7 @@
 <body>
   <div class="card">
     <div class="brand">
-      <div class="brand-mark">U</div>
+      <img class="brand-mark" src="/static/urto_mark.png" alt="">
       <div>
         <h1>URTO</h1>
         <p>Connect to URTO Cloud</p>

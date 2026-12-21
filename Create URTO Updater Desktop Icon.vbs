@@ -12,7 +12,7 @@ sLinkFile = oWS.SpecialFolders("Desktop") & "\URTO Updater.lnk"
 Set oLink = oWS.CreateShortcut(sLinkFile)
 oLink.TargetPath = scriptDir & "\urto_updater.pyw"
 oLink.WorkingDirectory = scriptDir
-oLink.IconLocation = scriptDir & "\static\urto_icon.ico, 0"
+oLink.IconLocation = scriptDir & "\static\urto_logo.ico, 0"
 oLink.Description = "URTO Updater - fetches and installs the latest URTO"
 oLink.Save
 

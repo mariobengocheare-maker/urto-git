@@ -136,7 +136,7 @@ def _require_hosted_setup():
 # shown alongside it is NOT hand-typed (that used to drift out of sync with
 # reality) — see _get_last_updated_display() below, which reads the real
 # install moment straight off whatever PC is actually running this.
-APP_VERSION = "2.84.1"
+APP_VERSION = "2.85.0"
 
 LAST_UPDATED_MARKER = Path(__file__).parent / "last_updated.txt"
 
@@ -327,6 +327,19 @@ def _backup_watcher():
 
 
 threading.Thread(target=_backup_watcher, daemon=True).start()
+
+
+def _refresh_desktop_icons():
+    # Point the Windows "URTO" / "URTO Updater" shortcuts at the current logo
+    # (desktop_icon.py). Windows only, once per logo, in the background.
+    try:
+        import desktop_icon
+        desktop_icon.refresh_shortcut_icons()
+    except Exception:
+        pass
+
+
+threading.Thread(target=_refresh_desktop_icons, daemon=True).start()
 
 JOBS = {}
 JOBS_LOCK = threading.Lock()
