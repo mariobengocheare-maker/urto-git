@@ -792,7 +792,6 @@ def _choose_filing(scored: list, entity_name: str) -> tuple:
 def _neg_date(d: str) -> str:
     # Sorts newer dates first in an ascending sort.
     return "".join(chr(ord("9") - ord(c) + ord("0")) if c.isdigit() else c for c in (d or "0000-00-00"))
-    return best["body"], note
 
 
 def _resolve_nested_company(page, company_name: str, debug: bool, visited: set, depth: int,

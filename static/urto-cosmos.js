@@ -466,6 +466,10 @@ void main(){
     clock.innerHTML = '<i></i><span>Miami</span> <b></b>';
     brand.appendChild(clock);
     clockEl = clock.querySelector('b');
+    // The theme-music button used to float over the bottom of every page and
+    // cover buttons on a phone; it lives in the top bar now.
+    const tt = document.getElementById('themeToggleBtn');
+    if (tt) brand.appendChild(tt);
     tickClock();
     setInterval(tickClock, 15000);
   }
@@ -1459,6 +1463,7 @@ void main(){
   applyPalette('crm');
   window.UrtoCosmos = {
     COLORS: SECTION_COLORS, PALETTES, float, orbStage, pauseBackground, setSection, countUp, pulse, initials, reduced, stats,
+    wash,   // the ring of light out of a point (Home calls it when diving into an orb)
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
