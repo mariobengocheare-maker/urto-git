@@ -91,6 +91,7 @@
 
   const reduceMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const reduced = () => reduceMQ.matches;
+  const modalOpen = () => !!document.querySelector('.modal-overlay.show');
   const isSmall = () => window.innerWidth < 700;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -132,36 +133,66 @@
   /* WebGL liquid light + 3D chrome blob                                 */
   /* ------------------------------------------------------------------ */
   const VERT = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
+  /* The background: soft, slow light in the section's colours. It has very
+     little fine detail on purpose (calm to work on top of), so it's drawn at
+     a small size and stretched, which keeps it cheap (build order #254). */
   const FRAG = `
-precision highp float;
+precision mediump float;
 uniform vec2 uRes;
 uniform float uTime;
 uniform vec2 uMouse;
 uniform vec3 uC1;
 uniform vec3 uC2;
 uniform vec3 uC3;
-uniform vec4 uBlob;
-uniform vec2 uRot;
 uniform float uPulse;
 uniform float uDim;
-uniform float uOct;
-uniform float uSteps;
-
 float hash(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float noise(vec2 p){
   vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-  float a = hash(i), b = hash(i + vec2(1.0, 0.0)), c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 float fbm(vec2 p){
   float v = 0.0, a = 0.5;
   mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
-  for (int i = 0; i < 5; i++) { if (float(i) >= uOct) break; v += a * noise(p); p = m * p; a *= 0.5; }
+  for (int i = 0; i < 3; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
   return v;
 }
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float asp = uRes.x / uRes.y;
+  vec2 p = vec2((uv.x - 0.5) * asp, uv.y - 0.5);
+  float t = uTime * 0.028;
+  vec2 q = vec2(fbm(p * 0.85 + vec2(0.0, t)), fbm(p * 0.85 + vec2(4.1, 2.3 - t * 0.8)));
+  float f = fbm(p * 0.75 + 1.7 * q + vec2(t * 0.5, -t * 0.35));
+  vec3 hue = mix(uC1, uC2, smoothstep(0.3, 0.72, q.x));
+  hue = mix(hue, uC3, smoothstep(0.42, 0.78, q.y) * 0.55);
+  float lum = smoothstep(0.3, 0.82, f);
+  lum = lum * lum;
+  vec3 col = vec3(0.012, 0.011, 0.017) + hue * lum * 0.52;
+  col *= mix(0.3, 1.0, smoothstep(0.15, 1.0, uv.y));
+  vec2 m = vec2((uMouse.x - 0.5) * asp, uMouse.y - 0.5);
+  vec2 dm = p - m;
+  col += hue * 0.05 * exp(-dot(dm, dm) * 5.0);
+  col *= uDim * (1.0 + uPulse * 0.55);
+  vec2 vv = uv - 0.5; col *= 1.0 - dot(vv, vv) * 1.1;
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+  /* The 3D liquid-glass blob in each section header, in its own small canvas
+     (so it stays sharp while the background is drawn small). */
+  const BLOB_FRAG = `
+precision highp float;
+uniform vec2 uRes;
+uniform float uTime;
+uniform vec3 uC1;
+uniform vec3 uC2;
+uniform vec3 uC3;
+uniform vec2 uRot;
+uniform float uGrow;
+uniform float uFade;
 mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 float sdBlob(vec3 p){
-  float t = uTime * 0.55;
+  float t = uTime * 0.5;
   p.xz = rot(uRot.x + t * 0.22) * p.xz;
   p.yz = rot(uRot.y + 0.25) * p.yz;
   float d = length(p) - 1.0;
@@ -174,44 +205,26 @@ vec3 blobN(vec3 p){
   return normalize(e.xyy * sdBlob(p + e.xyy) + e.yyx * sdBlob(p + e.yyx) + e.yxy * sdBlob(p + e.yxy) + e.xxx * sdBlob(p + e.xxx));
 }
 void main(){
-  vec2 uv = gl_FragCoord.xy / uRes;
-  float asp = uRes.x / uRes.y;
-  vec2 p = vec2((uv.x - 0.5) * asp, uv.y - 0.5);
-  vec2 m = vec2((uMouse.x - 0.5) * asp, uMouse.y - 0.5);
-  float t = uTime * 0.065;
-  vec2 dm = p - m; float md2 = dot(dm, dm);
-  vec2 pw = p - dm * 0.26 * exp(-md2 * 6.0);
-  vec2 q = vec2(fbm(pw * 1.5 + vec2(0.0, t)), fbm(pw * 1.5 + vec2(5.2, 1.3 - t)));
-  vec2 r = vec2(fbm(pw * 1.8 + 3.4 * q + vec2(1.7, 9.2) + 1.3 * t), fbm(pw * 1.8 + 3.4 * q + vec2(8.3, 2.8) - 1.1 * t));
-  float f = fbm(pw * 1.3 + (2.8 + uPulse * 2.0) * r);
-
-  vec3 hue = mix(uC1, uC2, smoothstep(0.15, 0.95, length(q)));
-  hue = mix(hue, uC3, smoothstep(0.35, 0.95, r.x));
-  float lum = smoothstep(0.22, 0.95, f);
-  lum = lum * lum * 1.35;
-  vec3 col = vec3(0.012, 0.011, 0.018) + hue * lum;
-  float silk = pow(1.0 - abs(sin(f * 10.0 + r.y * 4.0 - uTime * 0.4)), 22.0) * smoothstep(0.38, 0.85, f);
-  col += mix(hue, vec3(1.0), 0.45) * silk * 0.55;
-  col += hue * 0.22 * exp(-md2 * 14.0);
-  float fall = mix(0.26, 1.08, smoothstep(-0.05, 1.0, uv.y));
-  col *= fall * uDim * (1.0 + uPulse * 0.9);
-  vec2 vv = uv - 0.5; col *= 1.0 - dot(vv, vv) * 0.9;
-
-  if (uBlob.w > 0.002) {
-    vec2 bp = (gl_FragCoord.xy - uBlob.xy) / uBlob.z;
-    float bl = dot(bp, bp);
-    col += mix(uC1, uC2, 0.5 + 0.5 * bp.x) * 0.30 * uBlob.w * exp(-max(sqrt(bl) - 0.8, 0.0) * 2.2);
-    if (bl < 1.9) {
-      vec3 ro = vec3(0.0, 0.0, 3.3);
-      vec3 rd = normalize(vec3(bp * 0.355, -1.0));
-      float dist = 0.0; float hit = 0.0; float minD = 1000.0;
-      for (int i = 0; i < 48; i++) {
-        if (float(i) >= uSteps) break;
+  float R = 0.5 * min(uRes.x, uRes.y) / 1.6 * max(uGrow, 0.05);
+  vec2 bp = (gl_FragCoord.xy - 0.5 * uRes) / R;
+  float bl = dot(bp, bp);
+  float edge = smoothstep(0.40, 0.27, length(gl_FragCoord.xy / uRes - 0.5));
+  float halo = exp(-max(sqrt(bl) - 0.85, 0.0) * 3.2) * 0.26 * edge;
+  vec3 col = mix(uC1, uC2, 0.5 + 0.5 * clamp(bp.x, -1.0, 1.0)) * halo;
+  float a = halo * 0.85;
+  if (bl < 1.9) {
+    vec3 ro = vec3(0.0, 0.0, 3.3);
+    vec3 rd = normalize(vec3(bp * 0.355, -1.0));
+    float b = dot(ro, rd); float disc = b * b - (dot(ro, ro) - 1.5625);
+    if (disc > 0.0) {
+      float dist = max(0.0, -b - sqrt(disc));
+      float hit = 0.0; float minD = 1000.0;
+      for (int i = 0; i < 36; i++) {
         float d = sdBlob(ro + rd * dist);
         minD = min(minD, d);
         if (d < 0.0016) { hit = 1.0; break; }
         dist += d;
-        if (dist > 5.5) break;
+        if (dist > 5.0) break;
       }
       if (hit > 0.5) {
         vec3 pos = ro + rd * dist; vec3 n = blobN(pos);
@@ -219,34 +232,61 @@ void main(){
         float fr = pow(1.0 - max(dot(n, -rd), 0.0), 2.4);
         vec3 env = mix(uC2 * 0.28, uC1, smoothstep(-0.6, 0.9, rf.y));
         env = mix(env, uC3, smoothstep(0.05, 0.95, rf.x) * 0.85);
-        env *= 0.65 + 0.55 * fbm(rf.xy * 2.2 + uTime * 0.05);
+        env *= 0.8 + 0.25 * sin(rf.x * 5.0 + rf.y * 3.0 + uTime * 0.2);
         vec3 irid = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + dot(n, vec3(0.6, 0.5, 0.4)) * 1.1 + uTime * 0.04));
         vec3 bc = env * (0.22 + 0.85 * max(dot(n, normalize(vec3(-0.4, 0.7, 0.6))), 0.0));
         bc += irid * fr * 0.6;
         float sp = pow(max(dot(rf, normalize(vec3(-0.45, 0.65, 0.6))), 0.0), 56.0);
         float sp2 = pow(max(dot(rf, normalize(vec3(0.75, -0.25, 0.6))), 0.0), 18.0);
         bc += vec3(1.0) * sp * 1.6 + uC3 * sp2 * 0.6 + mix(uC1, vec3(1.0), 0.55) * fr * 0.7;
-        col = mix(col, bc, uBlob.w);
+        col = bc; a = 1.0;
       } else {
-        float aa = 1.7 / uBlob.z;
+        float aa = 1.7 / R;
         if (minD < aa) {
           float e = 1.0 - minD / aa;
-          col = mix(col, mix(uC1, vec3(1.0), 0.55), e * e * 0.9 * uBlob.w);
+          float ea = e * e * 0.9;
+          col = mix(col, mix(uC1, vec3(1.0), 0.55), ea);
+          a = max(a, ea);
         }
       }
     }
   }
-  col += (hash(gl_FragCoord.xy + fract(uTime * 3.7) * 311.0) - 0.5) * 0.035;
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col, a) * uFade;
 }`;
 
   const gl = {
-    canvas: null, ctx: null, prog: null, u: {}, ok: false, running: false, raf: null,
-    w: 0, h: 0, scale: 1, last: 0, t0: performance.now(), frames: [],
+    canvas: null, ctx: null, prog: null, u: {}, ok: false, running: false, raf: null, paused: false,
+    w: 0, h: 0, scale: 1, last: 0, lastBg: 0, t0: performance.now(), frames: [],
     col: [[.65, .55, .98], [.91, .47, .98], [.38, .65, .98]], target: null,
     mx: 0.62, my: 0.62, tmx: 0.62, tmy: 0.62, rx: 0, ry: 0, pulse: 0,
-    stage: null, blobAt: 0, blobVis: 0,
+    stage: null, blobAt: 0,
+    blob: { canvas: null, ctx: null, prog: null, u: {}, ok: false, scale: 1.25 },
   };
+
+  function compile(ctx, fragSrc, uniforms) {
+    const sh = (type, src) => {
+      const x = ctx.createShader(type);
+      ctx.shaderSource(x, src); ctx.compileShader(x);
+      if (!ctx.getShaderParameter(x, ctx.COMPILE_STATUS)) { console.warn('URTO shader:', ctx.getShaderInfoLog(x)); return null; }
+      return x;
+    };
+    const vs = sh(ctx.VERTEX_SHADER, VERT), fs = sh(ctx.FRAGMENT_SHADER, fragSrc);
+    if (!vs || !fs) return null;
+    const p = ctx.createProgram();
+    ctx.attachShader(p, vs); ctx.attachShader(p, fs);
+    ctx.bindAttribLocation(p, 0, 'a');
+    ctx.linkProgram(p);
+    if (!ctx.getProgramParameter(p, ctx.LINK_STATUS)) return null;
+    ctx.useProgram(p);
+    const buf = ctx.createBuffer();
+    ctx.bindBuffer(ctx.ARRAY_BUFFER, buf);
+    ctx.bufferData(ctx.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), ctx.STATIC_DRAW);
+    ctx.enableVertexAttribArray(0);
+    ctx.vertexAttribPointer(0, 2, ctx.FLOAT, false, 0, 0);
+    const u = {};
+    for (const n of uniforms) u[n] = ctx.getUniformLocation(p, n);
+    return { prog: p, u };
+  }
 
   function glSetup() {
     const host = document.querySelector('.space-bg');
@@ -256,14 +296,16 @@ void main(){
     c.setAttribute('aria-hidden', 'true');
     let ctx = null;
     try {
-      ctx = c.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance' })
+      ctx = c.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'low-power' })
         || c.getContext('experimental-webgl');
     } catch (e) { ctx = null; }
-    if (!ctx || !buildProgram(ctx)) { document.documentElement.classList.add('no-gl'); return; }
+    const built = ctx && compile(ctx, FRAG, ['uRes', 'uTime', 'uMouse', 'uC1', 'uC2', 'uC3', 'uPulse', 'uDim']);
+    if (!built) { document.documentElement.classList.add('no-gl'); return; }
     host.appendChild(c);
     host.classList.add('has-gl');
-    gl.canvas = c; gl.ctx = ctx; gl.ok = true;
+    gl.canvas = c; gl.ctx = ctx; gl.ok = true; gl.prog = built.prog; gl.u = built.u;
     c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); gl.ok = false; glSync(); document.documentElement.classList.add('no-gl'); }, false);
+    blobSetup();
     glResize();
     window.addEventListener('resize', glResize);
     window.addEventListener('pointermove', (e) => {
@@ -279,51 +321,41 @@ void main(){
     glSync();
   }
 
-  function buildProgram(ctx) {
-    const sh = (type, src) => {
-      const s = ctx.createShader(type);
-      ctx.shaderSource(s, src); ctx.compileShader(s);
-      if (!ctx.getShaderParameter(s, ctx.COMPILE_STATUS)) { console.warn('URTO shader:', ctx.getShaderInfoLog(s)); return null; }
-      return s;
-    };
-    const vs = sh(ctx.VERTEX_SHADER, VERT), fs = sh(ctx.FRAGMENT_SHADER, FRAG);
-    if (!vs || !fs) return false;
-    const p = ctx.createProgram();
-    ctx.attachShader(p, vs); ctx.attachShader(p, fs);
-    ctx.bindAttribLocation(p, 0, 'a');
-    ctx.linkProgram(p);
-    if (!ctx.getProgramParameter(p, ctx.LINK_STATUS)) return false;
-    ctx.useProgram(p);
-    const buf = ctx.createBuffer();
-    ctx.bindBuffer(ctx.ARRAY_BUFFER, buf);
-    ctx.bufferData(ctx.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), ctx.STATIC_DRAW);
-    ctx.enableVertexAttribArray(0);
-    ctx.vertexAttribPointer(0, 2, ctx.FLOAT, false, 0, 0);
-    for (const n of ['uRes', 'uTime', 'uMouse', 'uC1', 'uC2', 'uC3', 'uBlob', 'uRot', 'uPulse', 'uDim', 'uOct', 'uSteps']) gl.u[n] = ctx.getUniformLocation(p, n);
-    gl.prog = p;
-    return true;
+  function blobSetup() {
+    const B = gl.blob;
+    const c = document.createElement('canvas');
+    c.className = 'lux-blob';
+    c.setAttribute('aria-hidden', 'true');
+    let ctx = null;
+    try { ctx = c.getContext('webgl', { antialias: false, alpha: true, premultipliedAlpha: true, depth: false, stencil: false, powerPreference: 'low-power' }); } catch (e) { ctx = null; }
+    const built = ctx && compile(ctx, BLOB_FRAG, ['uRes', 'uTime', 'uC1', 'uC2', 'uC3', 'uRot', 'uGrow', 'uFade']);
+    if (!built) { document.documentElement.classList.add('no-blob'); return; }
+    ctx.enable(ctx.BLEND);
+    ctx.blendFunc(ctx.ONE, ctx.ONE_MINUS_SRC_ALPHA);
+    Object.assign(B, { canvas: c, ctx, prog: built.prog, u: built.u, ok: true });
+    c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); B.ok = false; document.documentElement.classList.add('no-blob'); }, false);
   }
 
   function glResize() {
     if (!gl.canvas) return;
     const w = window.innerWidth, h = window.innerHeight;
-    const dpr = window.devicePixelRatio || 1;
-    const budget = isSmall() ? 420000 : 1100000;
-    if (!gl.userScale) gl.scale = Math.min(dpr, Math.sqrt(budget / Math.max(1, w * h)));
+    // the light is soft, so a small drawing stretched to the screen looks the same
+    const budget = isSmall() ? 110000 : 260000;
+    if (!gl.userScale) gl.scale = Math.min(1, Math.sqrt(budget / Math.max(1, w * h)));
     gl.w = Math.max(2, Math.round(w * gl.scale));
     gl.h = Math.max(2, Math.round(h * gl.scale));
     gl.canvas.width = gl.w; gl.canvas.height = gl.h;
     gl.canvas.style.width = w + 'px'; gl.canvas.style.height = h + 'px';
     if (gl.ok) gl.ctx.viewport(0, 0, gl.w, gl.h);
-    if (!gl.running) glDraw(0, (performance.now() - gl.t0) / 1000);
+    if (!gl.running) drawBg(0, (performance.now() - gl.t0) / 1000);
   }
 
   function glSync() {
     const want = gl.ok && !gl.paused && !document.hidden && !document.body.classList.contains('space-mode');
     if (want && !gl.running) {
       gl.running = true;
-      gl.last = performance.now();
-      if (reduced()) { glDraw(0, 4); gl.running = false; return; }
+      gl.last = gl.lastBg = performance.now();
+      if (reduced()) { drawBg(0, 4); drawBlob(0, 4); gl.running = false; return; }
       gl.raf = requestAnimationFrame(glTick);
     } else if (!want && gl.running) {
       gl.running = false;
@@ -336,54 +368,74 @@ void main(){
     if (!gl.running) return;
     gl.raf = requestAnimationFrame(glTick);
     const dtMs = now - gl.last;
-    if (dtMs < 31) return;                 // ~30 fps keeps it smooth and cool
+    if (dtMs < 31) return;                       // the blob: ~30 fps
     gl.last = now;
-    // If frames are coming slowly, draw fewer pixels (down to 30%).
+    // nothing moves behind an open window, so typing in it stays smooth
+    if (modalOpen()) return;
+    const t = (now - gl.t0) / 1000;
+    const dt = Math.min(dtMs / 1000, 0.1);
     gl.frames.push(dtMs);
     if (gl.frames.length > 40) gl.frames.shift();
     if (gl.frames.length === 40) {
-      const avg = gl.frames.reduce((a, b) => a + b, 0) / 40;
-      if (avg > 52 && gl.scale > 0.32) { gl.scale *= 0.8; gl.userScale = true; gl.frames = []; glResize(); }
+      const avg = gl.frames.reduce((x, y) => x + y, 0) / 40;
+      if (avg > 55) {                            // a slow computer: draw fewer pixels
+        gl.frames = [];
+        if (gl.blob.scale > 0.75) gl.blob.scale -= 0.25;
+        else if (gl.scale > 0.2) { gl.scale *= 0.8; gl.userScale = true; glResize(); }
+      }
     }
-    glDraw(Math.min(dtMs / 1000, 0.1), (now - gl.t0) / 1000);
+    ease(dt);
+    drawBlob(dt, t);
+    if (now - gl.lastBg >= 48) {                 // the background: ~20 fps is plenty for slow light
+      drawBg(Math.min((now - gl.lastBg) / 1000, 0.15), t);
+      gl.lastBg = now;
+    }
   }
 
   function easeOutBack(x) { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
 
-  function glDraw(dt, t) {
-    if (!gl.ok) return;
-    const c = gl.ctx, u = gl.u;
+  function ease(dt) {
     if (gl.target) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) gl.col[i][j] += (gl.target[i][j] - gl.col[i][j]) * Math.min(1, dt * 2.4 || 1);
     const k = Math.min(1, dt * 2.2);
     gl.mx += (gl.tmx - gl.mx) * k; gl.my += (gl.tmy - gl.my) * k;
     gl.rx += ((gl.tmx - 0.5) * 1.1 - gl.rx) * k; gl.ry += ((0.5 - gl.tmy) * 0.7 - gl.ry) * k;
     gl.pulse *= Math.exp(-(dt || 0) * 1.9);
-    const scrollY = window.scrollY || 0;
+  }
 
-    // the blob sits in the visible section's header
-    let blob = [0, 0, 1, 0];
-    const st = gl.stage;
-    if (st && st.isConnected && st.offsetParent !== null) {
-      const r = st.getBoundingClientRect();
-      if (r.bottom > -40 && r.top < window.innerHeight + 40 && r.width > 0) {
-        const since = (performance.now() - gl.blobAt) / 1000;
-        const grow = reduced() ? 1 : easeOutBack(Math.min(1, since / 1.25));
-        const fade = reduced() ? 1 : Math.min(1, since / 0.45);
-        const cx = (r.left + r.width / 2) * gl.scale;
-        const cy = (window.innerHeight - (r.top + r.height / 2)) * gl.scale;
-        blob = [cx, cy, Math.max(1, r.width * 0.5 * gl.scale * (0.35 + 0.65 * grow)), fade];
-      }
-    }
+  function drawBg(dt, t) {
+    if (!gl.ok) return;
+    if (!gl.running) ease(dt);
+    const c = gl.ctx, u = gl.u;
+    const scrollY = window.scrollY || 0;
     c.uniform2f(u.uRes, gl.w, gl.h);
     c.uniform1f(u.uTime, t);
     c.uniform2f(u.uMouse, gl.mx, gl.my);
     c.uniform3fv(u.uC1, gl.col[0]); c.uniform3fv(u.uC2, gl.col[1]); c.uniform3fv(u.uC3, gl.col[2]);
-    c.uniform4f(u.uBlob, blob[0], blob[1], blob[2], blob[3]);
-    c.uniform2f(u.uRot, gl.rx, gl.ry);
     c.uniform1f(u.uPulse, gl.pulse);
-    c.uniform1f(u.uDim, 1 - 0.38 * Math.min(1, scrollY / 700));
-    c.uniform1f(u.uOct, gl.scale < 0.45 || isSmall() ? 4 : 5);
-    c.uniform1f(u.uSteps, isSmall() ? 34 : 48);
+    c.uniform1f(u.uDim, 1 - 0.4 * Math.min(1, scrollY / 600));
+    c.drawArrays(c.TRIANGLES, 0, 3);
+  }
+
+  function drawBlob(dt, t) {
+    const B = gl.blob, st = gl.stage;
+    if (!B.ok || !st || !st.isConnected || st.offsetParent === null) return;
+    const r = st.getBoundingClientRect();
+    if (r.bottom < -r.height * 0.4 || r.top > window.innerHeight + r.height * 0.4 || r.width < 2) return;   // off screen: skip
+    if (B.canvas.parentNode !== st) st.appendChild(B.canvas);
+    const dpr = Math.min(window.devicePixelRatio || 1, B.scale);
+    const size = Math.min(800, Math.round(r.width * 1.6 * dpr));
+    if (B.canvas.width !== size) { B.canvas.width = size; B.canvas.height = size; }
+    const c = B.ctx, u = B.u;
+    const since = (performance.now() - gl.blobAt) / 1000;
+    c.viewport(0, 0, size, size);
+    c.clearColor(0, 0, 0, 0);
+    c.clear(c.COLOR_BUFFER_BIT);
+    c.uniform2f(u.uRes, size, size);
+    c.uniform1f(u.uTime, t);
+    c.uniform3fv(u.uC1, gl.col[0]); c.uniform3fv(u.uC2, gl.col[1]); c.uniform3fv(u.uC3, gl.col[2]);
+    c.uniform2f(u.uRot, gl.rx, gl.ry);
+    c.uniform1f(u.uGrow, reduced() ? 1 : 0.35 + 0.65 * easeOutBack(Math.min(1, since / 1.25)));
+    c.uniform1f(u.uFade, reduced() ? 1 : Math.min(1, since / 0.45));
     c.drawArrays(c.TRIANGLES, 0, 3);
   }
 
@@ -610,7 +662,7 @@ void main(){
     const fromClick = lastTabClick && performance.now() - lastTabClick.at < 900;
     if (fromClick && !(opts && opts.silent)) wash(lastTabClick.x, lastTabClick.y, key);
     lastTabClick = null;
-    if (!gl.running && gl.ok) glDraw(0, 4);
+    if (!gl.running && gl.ok) { drawBg(0, 4); drawBlob(0, 4); }
   }
 
   // Cards inside a freshly shown section rise in out of a blur, one after
@@ -702,16 +754,21 @@ void main(){
 
   function fieldTick(now) {
     fieldRaf = null;
-    const dt = Math.min((now - fieldLast) / 1000, 0.1);
-    fieldLast = now;
-    let any = false;
+    let any = false, busy = false;
     for (const f of fields) {
       if (!f.el.isConnected) { destroyField(f); continue; }
       if (!f.visible) continue;
       any = true;
-      stepField(f, dt, now / 1000);
+      if (now - f.born < 1600) busy = true;
     }
-    if (any && !document.hidden) fieldRaf = requestAnimationFrame(fieldTick);
+    if (!any || document.hidden) return;
+    fieldRaf = requestAnimationFrame(fieldTick);
+    // the slow drift only needs ~30 frames a second (the entrance gets every frame),
+    // and nothing moves behind an open window
+    if (!busy && (now - fieldLast < 32 || modalOpen())) return;
+    const dt = Math.min((now - fieldLast) / 1000, 0.1);
+    fieldLast = now;
+    for (const f of fields) if (f.visible && f.el.isConnected) stepField(f, dt, now / 1000);
   }
 
   function layoutField(f) {
@@ -781,7 +838,8 @@ void main(){
       const sy = it.fromY != null ? it.fromY : f.cy - it.h / 2;
       const x = sx + (it.hx + dx - sx) * k;
       const y = sy + (it.hy + dy - sy) * k;
-      it.el.style.opacity = String(it.fromX != null ? 1 : Math.min(1, k * 1.3));
+      const op = it.fromX != null ? 1 : Math.min(1, k * 1.3);
+      if (op !== it.op) { it.op = op; it.el.style.opacity = String(op); }
       place(it, x, y, 1 + it.hover * 0.07);
       if (it.el.dataset.id) lastPos.set(it.el.dataset.id, [x, y]);
     }
@@ -798,27 +856,26 @@ void main(){
       .map(it => ({ x: it.x + it.w / 2, y: it.y + it.sy }));
     if (pts.length < 2) return;
     const [r, g, b] = f.rgb;
-    const maxD = f.linkDist;
-    ctx.lineWidth = 1;
+    const maxD = f.linkDist, maxD2 = maxD * maxD;
+    // lines are sorted into 3 brightness levels and drawn as 3 strokes (not one per line)
+    const lv = [new Path2D(), new Path2D(), new Path2D()];
     for (let i = 0; i < pts.length; i++) {
-      let best = [], bd = [Infinity, Infinity];
+      let b0 = -1, b1 = -1, d0 = Infinity, d1 = Infinity;
+      const pi = pts[i];
       for (let j = i + 1; j < pts.length; j++) {
-        const d = Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y);
-        if (d > maxD) continue;
-        if (d < bd[0]) { bd = [d, bd[0]]; best = [j, best[0]]; } else if (d < bd[1]) { bd[1] = d; best[1] = j; }
+        const dx = pts[j].x - pi.x, dy = pts[j].y - pi.y, d = dx * dx + dy * dy;
+        if (d > maxD2) continue;
+        if (d < d0) { d1 = d0; b1 = b0; d0 = d; b0 = j; } else if (d < d1) { d1 = d; b1 = j; }
       }
-      for (let k = 0; k < 2; k++) {
-        const j = best[k];
-        if (j == null) continue;
-        const a = 0.22 * (1 - bd[k] / maxD);
-        const grad = ctx.createLinearGradient(pts[i].x, pts[i].y, pts[j].x, pts[j].y);
-        grad.addColorStop(0, `rgba(${r},${g},${b},${a.toFixed(3)})`);
-        grad.addColorStop(0.5, `rgba(255,255,255,${(a * 0.9).toFixed(3)})`);
-        grad.addColorStop(1, `rgba(${r},${g},${b},${a.toFixed(3)})`);
-        ctx.strokeStyle = grad;
-        ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y); ctx.stroke();
+      for (const [j, d] of [[b0, d0], [b1, d1]]) {
+        if (j < 0) continue;
+        const near = 1 - Math.sqrt(d) / maxD;
+        const path = lv[near > 0.66 ? 2 : near > 0.33 ? 1 : 0];
+        path.moveTo(pi.x, pi.y); path.lineTo(pts[j].x, pts[j].y);
       }
     }
+    ctx.lineWidth = 1;
+    [0.05, 0.11, 0.18].forEach((a, k) => { ctx.strokeStyle = `rgba(${r},${g},${b},${a})`; ctx.stroke(lv[k]); });
   }
 
   function destroyField(f) {
@@ -862,8 +919,8 @@ void main(){
       if (sphere && !sphere.style.getPropertyValue('--sa')) sphere.style.setProperty('--sa', Math.round(rnd() * 360) + 'deg');
       const it = {
         el, hover: 0, hovered: false,
-        ax: (small ? 3 + rnd() * 3 : 7 + rnd() * 7) * drift,
-        ay: (small ? 4 + rnd() * 4 : 6 + rnd() * 6) * drift,
+        ax: (small ? 2.5 + rnd() * 2.5 : 5 + rnd() * 5) * drift,
+        ay: (small ? 3 + rnd() * 3 : 4.5 + rnd() * 4.5) * drift,
         wx: (2 * Math.PI) / (16 + rnd() * 14), wy: (2 * Math.PI) / (19 + rnd() * 15),
         px: rnd() * 6.28, py: rnd() * 6.28,
         jy: (rnd() - 0.5) * (small ? 6 : 10), extra: small ? 0 : Math.round(rnd() * 12),
@@ -1160,6 +1217,7 @@ void main(){
     function layout() {
       const W = host.clientWidth, H = host.clientHeight;
       if (!W || !H) return false;
+      for (const it of S.items) it.settled = false;   // new places: write every orb again once
       const N = Math.max(1, S.items.length);
       const small = W < 640;
       const padX = small ? 8 : 24, padY = small ? 14 : 20;
@@ -1235,6 +1293,8 @@ void main(){
       S.raf = requestAnimationFrame(frame);
       if (document.hidden || !host.isConnected || host.offsetParent === null) return;
       if (!S.laid || host.clientWidth !== S.lw || host.clientHeight !== S.lh) { if (!layout()) return; }
+      // after the entrance the drift only needs ~30 frames a second; nothing moves under an open window
+      if (now - S.born > 1400 && S.last && (now - S.last < 32 || modalOpen())) return;
       const t = now / 1000;
       const dt = Math.min(0.05, (now - (S.last || now)) / 1000);
       S.last = now;
@@ -1255,13 +1315,18 @@ void main(){
         const dy = Math.sin(t * it.wy + it.py) * amp * a;
         // entrance: thrown out from the centre (or glide from the last place)
         const dist = Math.hypot(it.hx - cx, it.hy - cy);
-        const k = reduced() ? 1 : easeOutBack(Math.min(1, Math.max(0, (since - (it.from ? 0 : 0.08 + dist * 0.0009)) / (it.from ? 0.6 : 0.95))));
+        const k = reduced() ? 1 : easeOutBack(Math.min(1, Math.max(0, (since - (it.from ? 0 : 0.08 + Math.min(0.9, dist * 0.0009))) / (it.from ? 0.6 : 0.95))));
         const sx = it.from ? it.from[0] : cx, sy = it.from ? it.from[1] : cy;
         it.x = sx + (it.hx + dx - sx) * Math.min(1, k);
         it.y = sy + (it.hy + dy - sy) * Math.min(1, k);
         it.scale = it.from ? 1 : Math.max(0.01, k);
+        // names scrolled out of view aren't moved once they've landed in their place
+        // (an orb never placed must still be written, or it would sit invisible but clickable at the top-left)
+        if (it.settled && (it.y - st < -it.r * 3 - 60 || it.y - st > H + it.r * 3 + 60)) continue;
+        if (k >= 1) it.settled = true;
         it.el.style.transform = `translate3d(${(it.x - (it.w || 100) / 2).toFixed(1)}px, ${(it.y - it.r - 4).toFixed(1)}px, 0) scale(${(it.scale * (1 + it.hover * 0.14)).toFixed(3)})`;
-        it.el.style.opacity = String(Math.min(1, it.scale * 1.4));
+        const op = Math.min(1, it.scale * 1.4);
+        if (op !== it.op) { it.op = op; it.el.style.opacity = String(op); }
       }
       S.focus += ((anyHover > 0.5 ? 1 : 0) - S.focus) * Math.min(1, dt * 6);
       if (!S.nextMore || now > S.nextMore) {
@@ -1283,21 +1348,21 @@ void main(){
       ctx.setTransform(d, 0, 0, d, 0, 0);
       ctx.clearRect(0, 0, S.lw, S.lh);
       const [r, g, b] = cols[0].map(v => Math.round(v * 255));
-      ctx.lineWidth = 1;
+      // every line in one stroke (one colour), not one gradient per line
+      const path = new Path2D();
+      let sc = 1;
       for (const a of S.items) {
         if (a.y - st < -80 || a.y - st > H + 80) continue;
         for (const j of a.nb || []) {
           const o = S.items[j];
           if (!o) continue;
-          const al = 0.2 * Math.min(a.scale, o.scale) * (1 - S.focus * 0.6);
-          const grd = ctx.createLinearGradient(a.x, a.y - st, o.x, o.y - st);
-          grd.addColorStop(0, `rgba(${r},${g},${b},${al.toFixed(3)})`);
-          grd.addColorStop(0.5, `rgba(255,255,255,${(al * 1.1).toFixed(3)})`);
-          grd.addColorStop(1, `rgba(${r},${g},${b},${al.toFixed(3)})`);
-          ctx.strokeStyle = grd;
-          ctx.beginPath(); ctx.moveTo(a.x, a.y - st); ctx.lineTo(o.x, o.y - st); ctx.stroke();
+          sc = Math.min(sc, a.scale, o.scale);
+          path.moveTo(a.x, a.y - st); path.lineTo(o.x, o.y - st);
         }
       }
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = `rgba(${r},${g},${b},${(0.2 * Math.max(0.3, sc) * (1 - S.focus * 0.6)).toFixed(3)})`;
+      ctx.stroke(path);
     }
 
     function drawOrbs(t, st, H) {

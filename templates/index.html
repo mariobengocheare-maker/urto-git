@@ -1518,8 +1518,6 @@
     padding: 9px 16px;
     font-size: .8rem;
     font-weight: 600;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
     box-shadow: 0 6px 18px rgba(0,0,0,.35);
   }
   .theme-toggle-btn:hover { border-color: var(--gold); box-shadow: 0 6px 18px rgba(0,0,0,.35), 0 0 14px rgb(var(--acc-rgb) / .25); }
@@ -1538,8 +1536,7 @@
   .caller-lookup-input {
     width: 100%; box-sizing: border-box; padding: 10px 14px; font-size: .95rem;
     border-radius: 14px; border: 1px solid rgb(var(--acc-rgb) / .45);
-    background: rgba(12,12,18,.92); color: var(--text);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    background: rgba(12,12,18,.96); color: var(--text);
     box-shadow: 0 6px 18px rgba(0,0,0,.4);
   }
   .caller-lookup-input:focus { outline: none; border-color: var(--gold); box-shadow: 0 6px 18px rgba(0,0,0,.4), 0 0 14px rgb(var(--acc-rgb) / .3); }
@@ -1577,7 +1574,6 @@
     background: rgba(12,12,18,.88); color: var(--text);
     border: 1px solid rgb(var(--acc-rgb) / .4); border-radius: 14px;
     padding: 10px 14px; font-size: .8rem; font-weight: 600; cursor: pointer;
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     box-shadow: 0 6px 18px rgba(0,0,0,.4); max-width: calc(100vw - 36px);
   }
   .bg-task-pill:hover { border-color: var(--gold); }
@@ -1662,7 +1658,7 @@
   .lt-head h2 .lt-acc {
     font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -.02em; padding-right: .06em;
     background: linear-gradient(100deg, var(--lt1), var(--lt2) 30%, var(--lt3) 60%, var(--lt4) 80%, var(--lt1)); background-size: 200% 100%;
-    -webkit-background-clip: text; background-clip: text; color: transparent; animation: luxShimmer 8s linear infinite;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
   }
   .lt-head .sub { margin: 0; padding-left: 0; color: var(--ink-2); font-size: .92rem; max-width: 54ch; }
   .lt-stats { display: flex; gap: 26px; flex-wrap: wrap; }
@@ -1687,7 +1683,7 @@
     filter: drop-shadow(0 12px 22px color-mix(in srgb, var(--c) 26%, rgba(0,0,0,.5)));
     transition: filter .35s ease, transform .35s cubic-bezier(.2,1.2,.4,1), opacity .35s;
   }
-  @keyframes ltRise { from { opacity: 0; transform: translateY(26px) scale(.94); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
+  @keyframes ltRise { from { opacity: 0; transform: translateY(26px) scale(.94); } to { opacity: 1; transform: none; } }
   .lt-band {
     position: relative; height: 76px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px;
     padding: 0 calc(var(--inset, 0%) + 22px);
@@ -1709,12 +1705,8 @@
   .lt-row.selected {
     z-index: 2; transform: scale(1.035); opacity: 1;
     filter: drop-shadow(0 0 18px color-mix(in srgb, var(--c) 75%, transparent)) drop-shadow(0 14px 30px color-mix(in srgb, var(--c2) 45%, transparent));
-    animation: ltRise .9s cubic-bezier(.16,1,.3,1) backwards, ltSelGlow 2.6s ease-in-out infinite;
-    animation-delay: var(--delay), 0s;
-  }
-  @keyframes ltSelGlow {
-    0%, 100% { filter: drop-shadow(0 0 14px color-mix(in srgb, var(--c) 65%, transparent)) drop-shadow(0 14px 30px color-mix(in srgb, var(--c2) 40%, transparent)); }
-    50% { filter: drop-shadow(0 0 26px color-mix(in srgb, var(--c) 90%, transparent)) drop-shadow(0 14px 40px color-mix(in srgb, var(--c2) 60%, transparent)); }
+    animation: ltRise .9s cubic-bezier(.16,1,.3,1) backwards;
+    animation-delay: var(--delay);
   }
   .lt-row.selected .lt-band { filter: brightness(1.06) saturate(1.1); }
   .lt-row.dragover { opacity: 1; transform: scale(1.05); filter: drop-shadow(0 0 22px rgba(255,255,255,.7)); }
@@ -1734,7 +1726,7 @@
   .lt-axis .bar {
     flex: 1; height: 3px; border-radius: 99px; opacity: .9;
     background: linear-gradient(90deg, var(--lt1), var(--lt2), var(--lt3), var(--lt4), var(--lt5), var(--lt1)); background-size: 200% 100%;
-    box-shadow: 0 0 14px color-mix(in srgb, var(--lt3) 60%, transparent); animation: luxShimmer 7s linear infinite;
+    box-shadow: 0 0 14px color-mix(in srgb, var(--lt3) 60%, transparent);
   }
   .lt-axis .bar i { display: none; }
 
@@ -1881,7 +1873,7 @@
     transition: background .25s, border-color .25s, transform .25s cubic-bezier(.2,1.2,.4,1);
     animation: ltMoveIn .7s cubic-bezier(.16,1,.3,1) backwards; animation-delay: calc(var(--i, 0) * 45ms + 120ms);
   }
-  @keyframes ltMoveIn { from { opacity: 0; transform: translateX(-18px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+  @keyframes ltMoveIn { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
   .lt-move:hover { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.14); transform: translateX(4px); }
   .lt-move .arrow {
     position: relative; z-index: 1; flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: .68rem; font-weight: 800;
@@ -1923,20 +1915,22 @@
     background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1.3px); background-size: 26px 26px;
     -webkit-mask-image: radial-gradient(ellipse at 50% 45%, #000 20%, transparent 75%); mask-image: radial-gradient(ellipse at 50% 45%, #000 20%, transparent 75%);
   }
-  #ltPanel.stage::after {    /* a slow sweep of the tier's light */
-    content: ""; position: absolute; inset: -20%; z-index: 0; pointer-events: none; opacity: 1; padding: 0; border-radius: 0;
+  #ltPanel.stage::after {    /* a slow sweep of the tier's light: a big turning layer (rotation only, so it isn't redrawn each frame) */
+    content: ""; position: absolute; inset: auto; left: 50%; top: 60%; width: 240vmax; height: 240vmax; margin: -120vmax 0 0 -120vmax;
+    z-index: 0; pointer-events: none; opacity: 1; padding: 0; border-radius: 50%;
     -webkit-mask: none; mask: none;
-    background: conic-gradient(from var(--ang) at 50% 60%, transparent 0deg, color-mix(in srgb, var(--c) 13%, transparent) 40deg, transparent 100deg,
+    background: conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--c) 13%, transparent) 40deg, transparent 100deg,
       transparent 180deg, color-mix(in srgb, var(--c2) 11%, transparent) 230deg, transparent 290deg);
-    animation: luxSpin 26s linear infinite;
+    will-change: transform; animation: ltSweep 26s linear infinite;
   }
+  @keyframes ltSweep { to { transform: rotate(360deg); } }
   #ltPanel.stage .lt-stage-ghost {
     display: block; position: absolute; right: 1%; bottom: -5%; z-index: 0; pointer-events: none; user-select: none;
     font-family: var(--serif); font-style: italic; font-size: clamp(14rem, 36vw, 36rem); line-height: .8; letter-spacing: -.05em;
     color: transparent; -webkit-text-stroke: 1.2px color-mix(in srgb, var(--c) 26%, transparent);
     animation: ltGhostIn 1.4s cubic-bezier(.16,1,.3,1) .15s backwards;
   }
-  @keyframes ltGhostIn { from { opacity: 0; transform: translateY(40px) scale(1.08); filter: blur(10px); } to { opacity: 1; transform: none; filter: none; } }
+  @keyframes ltGhostIn { from { opacity: 0; transform: translateY(40px) scale(1.08); } to { opacity: 1; transform: none; } }
   #ltPanel.stage .lt-panel-head {
     flex: none; z-index: 2; gap: 20px; padding: calc(20px + env(safe-area-inset-top)) 26px 18px 30px;
     background: linear-gradient(180deg, rgba(3,3,5,.75), rgba(3,3,5,0)); border-bottom: 1px solid rgba(255,255,255,.06);
@@ -2477,7 +2471,8 @@
     animation: luxAurora 20s ease-in-out infinite alternate;
   }
   .space-bg.has-gl::after { display: none; }
-  .lux-gl { position: absolute; inset: 0; display: block; }
+  .lux-gl { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  .lux-blob { position: absolute; left: -30%; top: -30%; width: 160%; height: 160%; display: block; pointer-events: none; }
   @keyframes luxAurora {
     0% { transform: translate3d(-4%, -2%, 0) rotate(0deg) scale(1); }
     50% { transform: translate3d(4%, 3%, 0) rotate(9deg) scale(1.14); }
@@ -2486,26 +2481,25 @@
 
   /* ---------- top bar ---------- */
   .topbar {
-    background: linear-gradient(180deg, rgba(5,5,7,.8), rgba(5,5,7,.38));
+    background: linear-gradient(180deg, rgba(6,6,9,.94), rgba(6,6,9,.8));
     border-bottom: 1px solid var(--hair); box-shadow: none;
-    backdrop-filter: blur(20px) saturate(1.5); -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: none; -webkit-backdrop-filter: none;
     padding: calc(12px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) 12px calc(24px + env(safe-area-inset-left));
   }
   .topbar::after {
     height: 1px; opacity: 1;
     background: linear-gradient(90deg, transparent, var(--sec-now) 22%, var(--sec-now2) 50%, var(--sec-now3) 78%, transparent);
-    background-size: 200% 100%; animation: lineSweep 6s linear infinite;
+    background-size: 100% 100%; animation: none;
   }
   .brand { max-width: none; gap: 12px; }
   .brand > svg { display: none; }
   .lux-mark {
     position: relative; width: 34px; height: 34px; border-radius: 11px; flex: none; display: grid; place-items: center; overflow: hidden;
-    background: conic-gradient(from var(--ang), var(--sec-now), var(--sec-now2), var(--sec-now3), var(--sec-now));
-    animation: luxSpin 5s linear infinite;
+    background: conic-gradient(from 210deg, var(--sec-now), var(--sec-now2), var(--sec-now3), var(--sec-now));
     box-shadow: 0 0 28px -6px var(--sec-now), 0 0 0 1px rgba(255,255,255,.08);
   }
   .lux-mark::after { content: ""; position: absolute; inset: 1.5px; border-radius: 9.5px; background: radial-gradient(circle at 30% 20%, #1d1d27, #08080c 72%); }
-  .lux-mark svg { position: relative; z-index: 1; width: 19px; height: 19px; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--sec-now) 75%, transparent)); }
+  .lux-mark svg { position: relative; z-index: 1; width: 19px; height: 19px; }
   @keyframes luxSpin { to { --ang: 360deg; } }
   .brand-name { font-family: var(--disp); font-size: 1.16rem; font-weight: 800; letter-spacing: -.035em; color: #fff; background: none; text-shadow: none; }
   .brand-tag { color: var(--ink-3); font-size: .55rem; letter-spacing: .3em; margin-top: 2px; }
@@ -2513,7 +2507,7 @@
   .lux-crumb i { font-style: normal; color: var(--ink-3); font-weight: 300; }
   .lux-crumb-txt { display: inline-block; background: linear-gradient(90deg, #fff, color-mix(in srgb, var(--sec-now) 85%, #fff)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .lux-crumb-txt.swap { animation: luxCrumb .7s cubic-bezier(.16,1,.3,1); }
-  @keyframes luxCrumb { from { transform: translateY(110%); opacity: 0; filter: blur(6px); } to { transform: none; opacity: 1; filter: none; } }
+  @keyframes luxCrumb { from { transform: translateY(110%); opacity: 0; } to { transform: none; opacity: 1; } }
   .lux-clock { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-family: var(--disp); font-size: .66rem; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
   .lux-clock b { color: #fff; font-weight: 600; letter-spacing: .02em; font-size: .86rem; font-variant-numeric: tabular-nums; }
   .lux-clock i { width: 7px; height: 7px; border-radius: 50%; background: var(--sec-now); box-shadow: 0 0 10px var(--sec-now); animation: luxBlink 2.4s ease-in-out infinite; }
@@ -2545,8 +2539,8 @@
     .tabs {
       position: sticky; top: 0;
       width: 92px; min-height: 100vh; max-height: 100vh; padding: 16px 9px 28px; gap: 6px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
-      background: linear-gradient(180deg, rgba(8,8,12,.74), rgba(8,8,12,.42)); border-right: 1px solid var(--hair);
-      backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4);
+      background: linear-gradient(180deg, rgba(8,8,12,.92), rgba(8,8,12,.78)); border-right: 1px solid var(--hair);
+      backdrop-filter: none; -webkit-backdrop-filter: none;
     }
     .tabs::-webkit-scrollbar { display: none; }
     .tab-btn { width: 100%; text-align: center; padding: 12px 4px 10px; }
@@ -2560,8 +2554,8 @@
       position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 85;
       max-width: none; margin: 0; padding: 6px; gap: 2px; display: flex; flex-direction: row;
       overflow-x: auto; overflow-y: hidden; scrollbar-width: none; border-radius: 26px;
-      background: rgba(10,10,14,.86); border: 1px solid rgba(255,255,255,.1);
-      backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5);
+      background: rgba(10,10,14,.96); border: 1px solid rgba(255,255,255,.1);
+      backdrop-filter: none; -webkit-backdrop-filter: none;
       box-shadow: 0 24px 60px rgba(0,0,0,.7), 0 -10px 50px -24px color-mix(in srgb, var(--sec-now) 60%, transparent);
     }
     .tabs::-webkit-scrollbar { display: none; }
@@ -2577,6 +2571,7 @@
 
   /* ---------- section headers: giant type, live numbers, a 3D blob, a marquee ---------- */
   main > section.reveal { animation: none; }
+  main { overflow-x: clip; }   /* the header blob's glow may reach into the side padding, never past the screen */
   .lux-hero {
     position: relative; isolation: isolate; display: flex; align-items: flex-end;
     min-height: clamp(300px, 42vh, 470px); padding: 30px 0 22px; margin: 0;
@@ -2615,14 +2610,13 @@
     font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -.028em; padding-right: .04em;
     background: linear-gradient(100deg, var(--sec) 0%, var(--sec2) 33%, var(--sec3) 66%, var(--sec) 100%); background-size: 200% 100%;
     -webkit-background-clip: text; background-clip: text; color: transparent;
-    animation: luxShimmer 8s linear infinite;
   }
   @keyframes luxShimmer { from { background-position: 0% 0; } to { background-position: -200% 0; } }
   .lux-hero.play h1 .li { animation: luxWordIn 1.15s cubic-bezier(.16,1,.3,1) backwards; animation-delay: calc(var(--i) * 95ms + 60ms); }
-  .lux-hero.play h1 .lw.acc .li { animation: luxWordIn 1.15s cubic-bezier(.16,1,.3,1) backwards, luxShimmer 8s linear infinite; animation-delay: calc(var(--i) * 95ms + 60ms), 0s; }
+  .lux-hero.play h1 .lw.acc .li { animation: luxWordIn 1.15s cubic-bezier(.16,1,.3,1) backwards; animation-delay: calc(var(--i) * 95ms + 60ms); }
   @keyframes luxWordIn { from { transform: translate3d(0, 108%, 0) rotate(6deg); opacity: 0; } to { transform: none; opacity: 1; } }
   .lux-hero .sub { padding: 0; margin: 20px 0 0; max-width: 58ch; font-size: 1.02rem; line-height: 1.55; color: var(--ink-2); }
-  @keyframes luxFadeUp { from { opacity: 0; transform: translateY(16px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+  @keyframes luxFadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
   .lux-hero.play .lux-hero-top { animation: luxFadeUp .9s cubic-bezier(.16,1,.3,1) backwards; }
   .lux-hero.play .sub { animation: luxFadeUp 1s cubic-bezier(.16,1,.3,1) .32s backwards; }
   .lux-stats { display: flex; flex-wrap: wrap; gap: 14px 40px; margin-top: 28px; }
@@ -2643,9 +2637,9 @@
   html.no-gl .lux-css-orb {
     display: block; position: absolute; inset: 12%; border-radius: 50%;
     background: radial-gradient(circle at 32% 26%, rgba(255,255,255,.95) 0 4%, rgba(255,255,255,.3) 12%, transparent 30%),
-      conic-gradient(from var(--ang), var(--sec), var(--sec2), var(--sec3), var(--sec));
+      conic-gradient(from 200deg, var(--sec), var(--sec2), var(--sec3), var(--sec));
     box-shadow: inset -30px -40px 70px rgba(0,0,0,.55), inset 14px 12px 40px rgba(255,255,255,.18), 0 0 120px -10px var(--sec);
-    animation: luxSpin 9s linear infinite, luxMorph 12s ease-in-out infinite;
+    animation: luxMorph 12s ease-in-out infinite;
   }
   @keyframes luxMorph {
     0%, 100% { border-radius: 50%; }
@@ -2655,10 +2649,10 @@
   .lux-ghost {
     position: absolute; z-index: 0; right: -1%; top: 50%; transform: translateY(-60%);
     font-family: var(--disp); font-weight: 800; font-size: clamp(9rem, 24vw, 25rem); line-height: .8; letter-spacing: -.08em;
-    color: transparent; -webkit-text-stroke: 1px rgba(255,255,255,.08); pointer-events: none; user-select: none;
+    color: transparent; -webkit-text-stroke: 1px rgba(255,255,255,.05); pointer-events: none; user-select: none;
   }
   .lux-hero.play .lux-ghost { animation: luxGhost 1.8s cubic-bezier(.16,1,.3,1) backwards; }
-  @keyframes luxGhost { from { opacity: 0; transform: translateY(-38%) scale(1.18); filter: blur(10px); } to { opacity: 1; transform: translateY(-60%); filter: none; } }
+  @keyframes luxGhost { from { opacity: 0; transform: translateY(-38%) scale(1.18); } to { opacity: 1; transform: translateY(-60%); } }
 
   .lux-marquee {
     position: relative; margin: 6px -48px 30px; padding: 2px 0 8px; overflow: hidden;
@@ -2666,19 +2660,19 @@
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
   }
   .lux-mq-row { overflow: hidden; }
-  .lux-mq-track { display: flex; align-items: center; width: max-content; animation: luxMq 64s linear infinite; }
+  .lux-mq-track { display: flex; align-items: center; width: max-content; animation: luxMq 120s linear infinite; will-change: transform; }
   .lux-mq-row.rev { border-top: 1px solid var(--hair); padding-top: 8px; margin-top: 2px; }
-  .lux-mq-row.rev .lux-mq-track { animation-direction: reverse; animation-duration: 80s; }
+  .lux-mq-row.rev .lux-mq-track { animation-direction: reverse; animation-duration: 150s; }
   @keyframes luxMq { to { transform: translate3d(-50%, 0, 0); } }
   .lux-marquee .mw {
-    font-family: var(--disp); font-weight: 800; font-size: clamp(2.2rem, 4.8vw, 4.9rem); line-height: 1.12; letter-spacing: -.045em;
-    text-transform: uppercase; white-space: nowrap; padding: 0 .28em; color: transparent; -webkit-text-stroke: 1px rgba(255,255,255,.28);
+    font-family: var(--disp); font-weight: 800; font-size: clamp(1.7rem, 3.6vw, 3.7rem); line-height: 1.12; letter-spacing: -.045em;
+    text-transform: uppercase; white-space: nowrap; padding: 0 .28em; color: transparent; -webkit-text-stroke: 1px rgba(255,255,255,.14);
   }
-  .lux-marquee .mw.fill { -webkit-text-stroke: 0; background: linear-gradient(90deg, var(--sec), var(--sec2), var(--sec3)); -webkit-background-clip: text; background-clip: text; }
-  .lux-marquee .mw.serif { font-family: var(--serif); font-style: italic; font-weight: 400; text-transform: none; letter-spacing: -.02em; -webkit-text-stroke: 0; color: #fff; }
-  .lux-marquee .mx { color: var(--sec); font-size: clamp(1rem, 1.8vw, 1.6rem); padding: 0 .3em; text-shadow: 0 0 16px var(--sec); }
+  .lux-marquee .mw.fill { -webkit-text-stroke: 0; background: linear-gradient(90deg, var(--sec), var(--sec2), var(--sec3)); -webkit-background-clip: text; background-clip: text; opacity: .42; }
+  .lux-marquee .mw.serif { font-family: var(--serif); font-style: italic; font-weight: 400; text-transform: none; letter-spacing: -.02em; -webkit-text-stroke: 0; color: rgba(255,255,255,.5); }
+  .lux-marquee .mx { color: var(--sec); font-size: clamp(1rem, 1.8vw, 1.6rem); padding: 0 .3em; opacity: .7; }
   .lux-marquee .ms { font-family: var(--disp); font-size: .66rem; font-weight: 600; letter-spacing: .32em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; padding: 0 1.4em; }
-  .lux-marquee .mdot { width: 4px; height: 4px; border-radius: 50%; background: var(--sec); box-shadow: 0 0 8px var(--sec); flex: none; }
+  .lux-marquee .mdot { width: 4px; height: 4px; border-radius: 50%; background: var(--sec); flex: none; opacity: .7; }
   @media (max-width: 899px) {
     .lux-marquee { margin-left: -14px; margin-right: -14px; margin-bottom: 22px; }
     .lux-hero { min-height: 0; padding: 18px 0 16px; overflow: hidden; margin: 0 -14px; padding-left: 14px; padding-right: 14px; }
@@ -2697,10 +2691,10 @@
   /* ---------- deep glass panels ---------- */
   .card {
     border-radius: 26px; padding: 28px;
-    background: linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.012) 38%), rgba(9,9,13,.68);
+    background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.012) 38%), rgba(10,10,14,.9);
     border: 1px solid rgba(255,255,255,.075);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 50px 100px -50px rgba(0,0,0,.95), 0 30px 90px -60px color-mix(in srgb, var(--sec, #a78bfa) 60%, transparent);
-    backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 40px 80px -50px rgba(0,0,0,.95);
+    backdrop-filter: none; -webkit-backdrop-filter: none;
     transition: border-color .4s, box-shadow .4s;
   }
   .card::before {
@@ -2715,15 +2709,22 @@
   }
   .card.spot-on::before, .card.spot-on::after { opacity: 1; }
   .card.spot-on { border-color: rgba(255,255,255,.12); }
-  @keyframes luxRise { from { opacity: 0; transform: translate3d(0, 46px, 0) scale(.975); filter: blur(12px); } to { opacity: 1; transform: none; filter: none; } }
-  .card.lux-rise { animation: luxRise 1s cubic-bezier(.16,1,.3,1) backwards; animation-delay: calc(var(--ci, 0) * 85ms + 240ms); }
+  @keyframes luxRise { from { opacity: 0; transform: translate3d(0, 28px, 0); } to { opacity: 1; transform: none; } }
+  .card.lux-rise { animation: luxRise .75s cubic-bezier(.16,1,.3,1) backwards; animation-delay: calc(var(--ci, 0) * 60ms + 120ms); }
   .card.lux-wait { opacity: 0; }
   @media (max-width: 640px) { .card { padding: 20px 18px; border-radius: 22px; } }
+
+  /* No live glass blur anywhere: the background moves, so a blur behind a panel
+     would have to be redone on every frame (that was most of the lag, build order #254). */
+  .backup-bar, .weekly-count-bar, .client-card, .txn-card, .modal, .dialer-card, .contact-list-card, .dialer-client-info {
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+  .backup-bar, .weekly-count-bar { background: rgba(14,14,20,.9); }
 
   /* tiles lean toward the pointer and light up under it */
   .client-card, .txn-card, .contact-list-card {
     border-radius: 20px !important;
-    background: linear-gradient(155deg, rgba(255,255,255,.065), rgba(255,255,255,.012) 55%), rgba(10,10,15,.66) !important;
+    background: linear-gradient(155deg, rgba(255,255,255,.06), rgba(255,255,255,.012) 55%), rgba(12,12,17,.88) !important;
     border: 1px solid rgba(255,255,255,.075) !important;
     box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 24px 44px -28px rgba(0,0,0,.95) !important;
     transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
@@ -2766,9 +2767,9 @@
     color: #0b0b0f; border: 1px solid rgba(255,255,255,.35);
     background: linear-gradient(110deg, var(--sec-now) 0%, var(--sec-now2) 50%, var(--sec-now3) 100%); background-size: 200% 100%;
     box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 14px 36px -12px var(--sec-now);
-    animation: luxBtnFlow 5s ease-in-out infinite alternate;
+    background-position: 30% 0; transition: background-position .6s ease, box-shadow .3s, transform .25s cubic-bezier(.2,1.4,.4,1), border-color .3s;
   }
-  button.secondary:hover:not(:disabled) { border-color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 0 0 1px rgba(255,255,255,.4), 0 18px 46px -10px var(--sec-now); }
+  button.secondary:hover:not(:disabled) { background-position: 90% 0; border-color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 0 0 1px rgba(255,255,255,.4), 0 18px 46px -10px var(--sec-now); }
   @keyframes luxBtnFlow { to { background-position: 100% 0; } }
   button.provider-selected { background: linear-gradient(110deg, var(--sec-now), var(--sec-now2)); color: #0b0b0f; border-color: transparent; }
   button:disabled { background: rgba(255,255,255,.05); color: rgba(255,255,255,.35); border-color: rgba(255,255,255,.07); box-shadow: none; animation: none; }
@@ -2805,8 +2806,8 @@
   tbody tr:hover { background: color-mix(in srgb, var(--sec-now) 7%, transparent); }
 
   .modal-overlay {
-    background: radial-gradient(1000px 700px at 50% 0%, color-mix(in srgb, var(--sec-now) 15%, transparent), transparent 70%), rgba(3,3,5,.74);
-    backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3);
+    background: radial-gradient(1000px 700px at 50% 0%, color-mix(in srgb, var(--sec-now) 15%, transparent), transparent 70%), rgba(3,3,5,.86);
+    backdrop-filter: none; -webkit-backdrop-filter: none;
   }
   .modal {
     border-radius: 28px; border: 1px solid rgba(255,255,255,.1);
@@ -2815,31 +2816,31 @@
     box-shadow: 0 70px 140px -40px rgba(0,0,0,.95), 0 0 100px -40px color-mix(in srgb, var(--sec-now) 70%, transparent), inset 0 1px 0 rgba(255,255,255,.12);
     animation: luxModal .55s cubic-bezier(.16,1,.3,1) both;
   }
-  @keyframes luxModal { from { opacity: 0; transform: translateY(26px) scale(.96); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
+  @keyframes luxModal { from { opacity: 0; transform: translateY(22px) scale(.97); } to { opacity: 1; transform: none; } }
   .modal::after { background: linear-gradient(90deg, transparent, var(--sec-now) 30%, var(--sec-now2) 60%, transparent); }
   .modal-head h2 { font-size: 1.5rem; font-weight: 700; letter-spacing: -.03em; }
 
   .empty-state::before {
     content: ""; display: block; width: 30px; height: 30px; margin: 0 auto 12px; border-radius: 50%;
     background: radial-gradient(circle at 32% 25%, rgba(255,255,255,.9) 0 5%, transparent 32%),
-      conic-gradient(from var(--ang), var(--sec-now), var(--sec-now2), var(--sec-now3), var(--sec-now));
+      conic-gradient(from 200deg, var(--sec-now), var(--sec-now2), var(--sec-now3), var(--sec-now));
     box-shadow: 0 0 24px -2px var(--sec-now);
-    animation: luxSpin 6s linear infinite, coFloat 5s ease-in-out infinite;
+    animation: coFloat 5s ease-in-out infinite;
   }
   @keyframes coFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 
   /* ---------- section switch: a wave of light across the screen ---------- */
-  .lux-wash {
-    position: fixed; inset: 0; z-index: 95; pointer-events: none; mix-blend-mode: screen;
-    background: radial-gradient(circle at var(--x) var(--y),
-      transparent calc(var(--wr) - 30vmax),
-      color-mix(in srgb, var(--w3) 30%, transparent) calc(var(--wr) - 18vmax),
-      color-mix(in srgb, var(--w1) 55%, transparent) calc(var(--wr) - 6vmax),
-      color-mix(in srgb, var(--w2) 40%, transparent) var(--wr),
-      transparent calc(var(--wr) + 5vmax));
-    animation: luxWash 1.2s cubic-bezier(.3,.6,.3,1) forwards;
+  .lux-wash {   /* one ring of light out from the click: scale + fade only, so it costs nothing to draw */
+    position: fixed; left: var(--x); top: var(--y); z-index: 95; pointer-events: none;
+    width: 300vmax; height: 300vmax; margin: -150vmax 0 0 -150vmax; border-radius: 50%;
+    background: radial-gradient(closest-side, transparent 80%,
+      color-mix(in srgb, var(--w3) 16%, transparent) 88%,
+      color-mix(in srgb, var(--w1) 30%, transparent) 95%,
+      color-mix(in srgb, var(--w2) 18%, transparent) 99%, transparent 100%);
+    transform: scale(.02); opacity: 1; will-change: transform, opacity;
+    animation: luxWash 1.1s cubic-bezier(.3,.6,.3,1) forwards;
   }
-  @keyframes luxWash { 0% { --wr: 0px; opacity: 1; } 70% { opacity: .9; } 100% { --wr: 190vmax; opacity: 0; } }
+  @keyframes luxWash { 0% { transform: scale(.02); opacity: 1; } 70% { opacity: .75; } 100% { transform: scale(1); opacity: 0; } }
   .cosmo-pulse {
     position: fixed; z-index: 90; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; pointer-events: none;
     border: 2px solid var(--wc); box-shadow: 0 0 24px var(--wc), inset 0 0 18px var(--wc);
@@ -2872,8 +2873,8 @@
   }
   .cosmo-sphere::after {
     content: ""; position: absolute; inset: -12px; border-radius: 50%; z-index: -1;
-    background: radial-gradient(circle, color-mix(in srgb, var(--c, var(--oc)) 34%, transparent) 30%, transparent 70%);
-    animation: coHalo 7s ease-in-out infinite; animation-delay: var(--hd, 0s);
+    background: radial-gradient(circle, color-mix(in srgb, var(--c, var(--oc)) 30%, transparent) 30%, transparent 70%);
+    opacity: .75;
   }
   @keyframes coHalo { 0%, 100% { opacity: .45; transform: scale(.88); } 50% { opacity: 1; transform: scale(1.12); } }
   @keyframes luxOrbSpin { to { --sa: 360deg; } }
@@ -2886,7 +2887,6 @@
   .cosmo-orb:hover .cosmo-sphere, .cosmo-orb.open .cosmo-sphere, .cosmo-orb:focus-visible .cosmo-sphere {
     box-shadow: inset -9px -12px 20px rgba(0,0,0,.42), inset 5px 5px 12px rgba(255,255,255,.25), 0 0 0 2px color-mix(in srgb, var(--c, var(--oc)) 80%, #fff),
       0 0 50px -2px var(--c, var(--oc));
-    animation: luxOrbSpin 3s linear infinite;
   }
   .cosmo-orb:hover .cosmo-label, .cosmo-orb.open .cosmo-label { border-color: color-mix(in srgb, var(--c, var(--oc)) 75%, transparent); background: rgba(14,14,20,.94); }
   .cosmo-orb.dragging { opacity: .3 !important; }
@@ -2918,7 +2918,7 @@
     content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
     background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.18) 50%, transparent 65%);
     background-size: 260% 100%; background-position: 130% 0;
-    animation: ltSheen 8s ease-in-out infinite; animation-delay: calc(var(--delay, 0s) * 6);
+    animation: ltSheen 14s ease-in-out infinite; animation-delay: calc(var(--delay, 0s) * 6);
   }
   @keyframes ltSheen { 0%, 70% { background-position: 130% 0; } 100% { background-position: -130% 0; } }
   .lt-stage { border-radius: 30px !important; }
@@ -2969,10 +2969,9 @@
   }
   .dialer-card::after {
     content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: 0;
-    background: conic-gradient(from var(--ang), transparent 0deg, var(--dc, #f472b6) 50deg, #fff 80deg, var(--sec-now2) 110deg, transparent 170deg, transparent 360deg);
+    background: linear-gradient(160deg, color-mix(in srgb, var(--dc, #f472b6) 80%, #fff), transparent 32%, transparent 68%, color-mix(in srgb, var(--sec-now2) 55%, transparent));
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-    animation: luxSpin 4.5s linear infinite;
   }
   .dialer-card > * { position: relative; z-index: 1; }
   .dialer-orb { --oc: var(--dc, #f472b6); position: relative; width: 136px; height: 136px; margin: -4px auto 16px; }
@@ -2980,19 +2979,19 @@
     inset: 14px; display: grid; place-items: center; font-family: var(--disp); font-weight: 700; font-size: 1.75rem; letter-spacing: -.02em; color: #fff;
     text-shadow: 0 2px 10px rgba(0,0,0,.5);
     background: radial-gradient(circle at 32% 24%, rgba(255,255,255,.95) 0 4%, rgba(255,255,255,.32) 12%, transparent 30%),
-      conic-gradient(from var(--ang), var(--oc), var(--sec-now2), color-mix(in srgb, var(--oc) 40%, #3b82f6), var(--oc));
+      conic-gradient(from 200deg, var(--oc), var(--sec-now2), color-mix(in srgb, var(--oc) 40%, #3b82f6), var(--oc));
     box-shadow: inset -14px -18px 30px rgba(0,0,0,.5), inset 8px 8px 20px rgba(255,255,255,.2), 0 0 56px -6px var(--oc), 0 0 130px -30px var(--oc);
-    animation: luxSpin 7s linear infinite, luxMorph 9s ease-in-out infinite;
+    animation: luxMorph 9s ease-in-out infinite;
   }
   .dialer-orb::before, .dialer-orb::after {
     content: ""; position: absolute; inset: 14px; border-radius: 50%; pointer-events: none;
     border: 1.5px solid color-mix(in srgb, var(--oc) 70%, transparent);
-    animation: luxRipple 2.8s cubic-bezier(.2,.6,.3,1) infinite;
+    animation: luxRipple 4s cubic-bezier(.2,.6,.3,1) infinite;
   }
-  .dialer-orb::after { animation-delay: 1.4s; }
+  .dialer-orb::after { animation-delay: 2s; }
   @keyframes luxRipple { from { transform: scale(1); opacity: .85; } to { transform: scale(1.8); opacity: 0; } }
-  .dialer-orb.arrive .co-sphere { animation: dialerArrive .7s cubic-bezier(.2,1.4,.4,1), luxSpin 7s linear infinite, luxMorph 9s ease-in-out .7s infinite; }
-  @keyframes dialerArrive { from { transform: scale(.3); opacity: 0; filter: blur(10px); } to { transform: scale(1); opacity: 1; filter: none; } }
+  .dialer-orb.arrive .co-sphere { animation: dialerArrive .7s cubic-bezier(.2,1.4,.4,1), luxMorph 9s ease-in-out .7s infinite; }
+  @keyframes dialerArrive { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
   .dialer-orb-tag {
     position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); z-index: 2; font-family: var(--disp);
     font-size: .6rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px;
@@ -3002,7 +3001,7 @@
   .dialer-phone {
     font-size: clamp(2.2rem, 4.6vw, 3.7rem); font-weight: 600; letter-spacing: -.035em; font-variant-numeric: tabular-nums; text-shadow: none;
     background: linear-gradient(100deg, #fff 20%, color-mix(in srgb, var(--dc, #f472b6) 75%, #fff) 50%, #fff 80%); background-size: 200% 100%;
-    -webkit-background-clip: text; background-clip: text; color: transparent; animation: luxShimmer 6s linear infinite;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
   }
   .dialer-list-row { border-radius: 14px; margin: 3px 0; border: 1px solid transparent; transition: background .2s, border-color .2s; }
   .dialer-list-row.current { background: color-mix(in srgb, var(--sec-now) 14%, transparent); border-color: color-mix(in srgb, var(--sec-now) 45%, transparent); box-shadow: 0 0 26px -8px color-mix(in srgb, var(--sec-now) 65%, transparent); }
@@ -3026,7 +3025,6 @@
   .goal-big-num, .commission-total-number {
     letter-spacing: -.05em; padding: 0 .08em;
     background: linear-gradient(180deg, #fff 15%, color-mix(in srgb, var(--sec, #60a5fa) 85%, #fff) 120%); -webkit-background-clip: text; background-clip: text; color: transparent;
-    filter: drop-shadow(0 0 32px color-mix(in srgb, var(--sec, #60a5fa) 50%, transparent));
   }
   .goal-hero { display: flex; align-items: center; gap: 22px; margin: 10px 0 4px; }
   .goal-hero .goal-big { margin: 0; flex: 1; min-width: 0; }
@@ -3038,15 +3036,14 @@
     position: absolute; inset: 42px; border-radius: 50%; display: grid; place-items: center; --oc: var(--sec, #60a5fa);
     font-family: var(--disp); font-weight: 700; font-size: 1.1rem; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.6);
     background: radial-gradient(circle at 32% 24%, rgba(255,255,255,.9) 0 4%, rgba(255,255,255,.25) 13%, transparent 32%),
-      conic-gradient(from var(--ang), var(--oc), var(--sec2, #22d3ee), var(--sec3, #a78bfa), var(--oc));
+      conic-gradient(from 200deg, var(--oc), var(--sec2, #22d3ee), var(--sec3, #a78bfa), var(--oc));
     box-shadow: inset -8px -10px 18px rgba(0,0,0,.45), 0 0 34px -4px var(--oc);
-    animation: luxSpin 8s linear infinite;
   }
   .goal-orbit.done .go-core { --oc: #4ade80; }
   @media (max-width: 640px) { .goal-orbit { width: 104px; height: 104px; } .goal-orbit .go-core { inset: 28px; font-size: .8rem; } }
   .donut-holder { position: relative; flex-shrink: 0; display: grid; place-items: center; }
   .commission-donut.spin-in { animation: donutIn 1.1s cubic-bezier(.16,1,.3,1); }
-  @keyframes donutIn { from { transform: rotate(-140deg) scale(.6); opacity: 0; filter: blur(8px); } to { transform: none; opacity: 1; filter: none; } }
+  @keyframes donutIn { from { transform: rotate(-140deg) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
   .donut-orbit { position: absolute; inset: -10px; border-radius: 50%; pointer-events: none; border: 1px solid rgba(255,255,255,.08); animation: coOrbit 18s linear infinite; }
   .donut-orbit::after { content: ""; position: absolute; top: -3px; left: 50%; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px var(--sec, #4ade80); }
 
@@ -3066,7 +3063,7 @@
   @media (max-width: 640px) { .txn-planet { width: 34px; height: 34px; } .txn-planet .co-sphere { inset: 4px; } }
 
   .site-footer { color: var(--ink-3); }
-  .theme-toggle-btn { background: rgba(12,12,18,.82); border-color: rgba(255,255,255,.12); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .theme-toggle-btn { background: rgba(12,12,18,.94); border-color: rgba(255,255,255,.12); backdrop-filter: none; -webkit-backdrop-filter: none; }
 
   @media (prefers-reduced-motion: reduce) {
     .lux-mark, .lux-clock i, .lux-live i, .lux-hero h1 .li, .lux-hero h1 .lw.acc .li, .lux-hero .sub, .lux-hero-top, .lux-stat, .lux-ghost,
