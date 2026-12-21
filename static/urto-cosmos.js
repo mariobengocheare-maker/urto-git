@@ -1,37 +1,46 @@
 /*
- * URTO Cosmos — the shared motion layer that brings the Home screen's orbs
- * and starfield into every working page (build order #252).
+ * URTO Lux — the motion and look of every working page (build order #253,
+ * replacing the starfield/planet layer from #252).
  *
- *   - A living starfield + nebula canvas behind every page, tinted to the
- *     colour of the section you're in (each section = one Home orb colour).
- *   - Orb emblems on the nav and on every page title.
- *   - A pointer spotlight on glass cards, staggered card entrances, and a
- *     soft ring that ripples out of a tab's orb when you switch sections.
- *   - UrtoCosmos.float(container): lays out ".cosmo-orb" elements (a sphere
- *     + a name label) and lets them drift slowly in place, like the Home
- *     orbs but calm enough to read every name. Used by Lead Tiers, Contact
- *     List cards and the Dialer.
+ *   - A live WebGL "liquid light" background: domain-warped silk in the
+ *     section's own three colours, flowing all the time, bending toward the
+ *     pointer, with film grain. Each section also gets a real 3D liquid-chrome
+ *     blob (raymarched in the same shader) sitting in its header.
+ *   - Every section opens with a full-width editorial header: a giant title
+ *     whose words rise in one by one, live numbers that count up, and a
+ *     moving marquee band of the section's words.
+ *   - An icon rail (desktop) / dock (phone) with a glowing pill that glides to
+ *     the active section, a live Miami clock in the top bar, a colour wash
+ *     across the screen on every section switch, cards that rise in out of a
+ *     blur, a pointer spotlight on every panel.
+ *   - UrtoCosmos.float(container): floating client orbs (Lead Tiers, CRM
+ *     constellations, Contact List cards), unchanged API.
  *
  * Plain script (no module, no dependencies), loaded in <head> so the page's
- * own script can call UrtoCosmos at any time. Everything respects
- * prefers-reduced-motion (layout still happens, nothing drifts) and pauses
- * when the tab is hidden or the Home WebGL scene is showing.
+ * own script can call UrtoCosmos at any time. Respects prefers-reduced-motion,
+ * pauses when the tab is hidden or the Home WebGL scene is showing, and falls
+ * back to CSS when WebGL isn't available.
  */
 (function () {
   'use strict';
 
-  const SECTION_COLORS = {
-    home: '#d4af37',
-    lookup: '#38d9ff',
-    crm: '#a78bfa',
-    dialer: '#f472b6',
-    map: '#2dd4bf',
-    txn: '#f5c451',
-    showing: '#fb923c',
-    eos: '#60a5fa',
-    whiteboard: '#e2e8f0',
-    commission: '#4ade80',
+  /* Three colours per section: [main, second, third]. The main one is what
+     the page code uses as "the section colour" (UrtoCosmos.COLORS). */
+  const PALETTES = {
+    home: ['#d4af37', '#f5d27a', '#b98a1c'],
+    lookup: ['#38d9ff', '#818cf8', '#22d3ee'],
+    crm: ['#a78bfa', '#e879f9', '#60a5fa'],
+    dialer: ['#f472b6', '#fb923c', '#f43f5e'],
+    map: ['#2dd4bf', '#a3e635', '#38bdf8'],
+    txn: ['#fbbf24', '#fb7185', '#f97316'],
+    showing: ['#fb923c', '#f43f5e', '#facc15'],
+    eos: ['#60a5fa', '#22d3ee', '#a78bfa'],
+    whiteboard: ['#e2e8f0', '#c4b5fd', '#7dd3fc'],
+    commission: ['#4ade80', '#a3e635', '#2dd4bf'],
   };
+  const SECTION_COLORS = {};
+  for (const k of Object.keys(PALETTES)) SECTION_COLORS[k] = PALETTES[k][0];
+
   const SECTION_IDS = {
     lookup: 'lookupSection', crm: 'crmSection', dialer: 'dialerSection', map: 'mapSection',
     txn: 'txnSection', showing: 'showingSection', eos: 'eosSection',
@@ -42,17 +51,54 @@
     txn: 'tabTxnBtn', showing: 'tabShowingBtn', eos: 'tabEosBtn',
     whiteboard: 'tabWhiteboardBtn', commission: 'tabCommissionBtn',
   };
+  const TAB_LABELS = {
+    home: 'Home', lookup: 'Skip Trace', crm: 'CRM', dialer: 'Dialer', map: 'Map', txn: 'Deals',
+    showing: 'Showings', eos: 'EOS', whiteboard: 'Board', commission: 'Money',
+  };
+  const KICKERS = {
+    lookup: 'Owner search', crm: 'Relationships', dialer: 'Power dialer', map: 'Your market', txn: 'Transactions',
+    showing: 'Route planner', eos: 'Accountability', whiteboard: 'Notes to self', commission: 'Earnings',
+  };
+  /* Header titles: plain words, then the last one set in italic serif. */
+  const TITLES = {
+    lookup: ['Owner', '*Lookup'], crm: ['URTO', '*CRM'], dialer: ['URTO', '*Dialer'], map: ['Market', '*Map'],
+    txn: ['Transaction', '*Manager'], showing: ['Showing+', '*Day'], eos: ['EOS', '&', '*Rocks'],
+    whiteboard: ['White+', '*board'], commission: ['Commission', '*Tracker'],
+  };
+  const MARQUEE = {
+    lookup: ['Skip trace', 'FOREWARN', 'Sunbiz', 'Owner search', 'Property appraiser', 'Found numbers'],
+    crm: ['Clients', 'Follow-ups', 'Calendar', 'Contact lists', 'Lead tiers', 'Relationships'],
+    dialer: ['Dial', 'Connect', 'Follow up', 'Set the appointment', 'Stack the calls', 'Close'],
+    map: ['Miami-Dade', 'Broward', 'The Keys', 'Communities', 'Closed deals', 'Your market'],
+    txn: ['Listings', 'Under contract', 'Documents', 'Closings', 'Chessboard', 'Signed'],
+    showing: ['Showings', 'Best route', 'Drive time', 'Lunch break', 'On time', 'Every stop'],
+    eos: ['Daily calls', 'Scorecard', 'Streaks', 'Waterfall', 'Accountability', 'Every day'],
+    whiteboard: ['Remember', 'To do', 'Check it off', 'Wipe it clean', 'Write it down'],
+    commission: ['Earnings', 'Gross sales', 'Closings', 'The 90% split', 'Represented', 'Paid'],
+  };
+  const ICONS = {
+    home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/>',
+    lookup: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.6-4.6"/><path d="M8 10.5h5M10.5 8v5"/>',
+    crm: '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5c.8-3.4 3.4-5.5 6.5-5.5s5.7 2.1 6.5 5.5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 6.6"/><path d="M18 14.2c1.9.8 3.1 2.7 3.5 5.3"/>',
+    dialer: '<path d="M5 3.5h3.2l1.6 4.2-2 1.3a11 11 0 0 0 5.2 5.2l1.3-2 4.2 1.6V17a2.5 2.5 0 0 1-2.5 2.5A15 15 0 0 1 2.5 6 2.5 2.5 0 0 1 5 3.5Z"/>',
+    map: '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/>',
+    txn: '<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7"/><path d="M3 12.5h18"/>',
+    showing: '<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18h7.3a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7h7.3"/>',
+    eos: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
+    whiteboard: '<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="m14.5 7.5 3 3"/>',
+    commission: '<path d="M3.5 19.5h17"/><path d="m5 15 4.5-4.5 3.5 3.5 6-6.5"/><path d="M15 7.5h4v4"/>',
+  };
 
   const reduceMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const reduced = () => reduceMQ.matches;
   const isSmall = () => window.innerWidth < 700;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function hexToRgb(hex) {
     const h = String(hex || '#ffffff').replace('#', '');
     const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
-  function rand(a, b) { return a + Math.random() * (b - a); }
   // Stable per-string pseudo random (so an orb keeps its drift on re-render).
   function seeded(str) {
     let h = 2166136261;
@@ -67,383 +113,549 @@
     };
   }
 
+  let currentKey = 'crm';
+
   /* ------------------------------------------------------------------ */
-  /* Background starfield + nebulae                                      */
+  /* Palette: CSS variables on <html>                                    */
   /* ------------------------------------------------------------------ */
-  const bg = {
-    canvas: null, ctx: null, w: 0, h: 0, dpr: 1, stars: [], blobs: [], shooting: null,
-    nextShootAt: 0, tint: hexToRgb(SECTION_COLORS.crm), tintTarget: hexToRgb(SECTION_COLORS.crm),
-    px: 0, py: 0, tx: 0, ty: 0, raf: null, last: 0, running: false,
+  function applyPalette(key) {
+    const pal = PALETTES[key] || PALETTES.crm;
+    const root = document.documentElement.style;
+    root.setProperty('--sec-now', pal[0]);
+    root.setProperty('--sec-now2', pal[1]);
+    root.setProperty('--sec-now3', pal[2]);
+    root.setProperty('--acc-rgb', hexToRgb(pal[0]).join(' '));
+    gl.target = pal.map(c => hexToRgb(c).map(v => v / 255));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* WebGL liquid light + 3D chrome blob                                 */
+  /* ------------------------------------------------------------------ */
+  const VERT = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
+  const FRAG = `
+precision highp float;
+uniform vec2 uRes;
+uniform float uTime;
+uniform vec2 uMouse;
+uniform vec3 uC1;
+uniform vec3 uC2;
+uniform vec3 uC3;
+uniform vec4 uBlob;
+uniform vec2 uRot;
+uniform float uPulse;
+uniform float uDim;
+uniform float uOct;
+uniform float uSteps;
+
+float hash(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float noise(vec2 p){
+  vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash(i), b = hash(i + vec2(1.0, 0.0)), c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+float fbm(vec2 p){
+  float v = 0.0, a = 0.5;
+  mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+  for (int i = 0; i < 5; i++) { if (float(i) >= uOct) break; v += a * noise(p); p = m * p; a *= 0.5; }
+  return v;
+}
+mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+float sdBlob(vec3 p){
+  float t = uTime * 0.55;
+  p.xz = rot(uRot.x + t * 0.22) * p.xz;
+  p.yz = rot(uRot.y + 0.25) * p.yz;
+  float d = length(p) - 1.0;
+  d += 0.14 * sin(2.1 * p.x + t) * sin(2.4 * p.y + t * 1.27) * sin(2.2 * p.z + t * 0.83);
+  d += 0.05 * sin(5.3 * p.x - t * 1.6) * sin(4.7 * p.y + t * 1.1) * sin(5.1 * p.z + t * 0.7);
+  return d * 0.78;
+}
+vec3 blobN(vec3 p){
+  const vec2 e = vec2(0.0025, -0.0025);
+  return normalize(e.xyy * sdBlob(p + e.xyy) + e.yyx * sdBlob(p + e.yyx) + e.yxy * sdBlob(p + e.yxy) + e.xxx * sdBlob(p + e.xxx));
+}
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float asp = uRes.x / uRes.y;
+  vec2 p = vec2((uv.x - 0.5) * asp, uv.y - 0.5);
+  vec2 m = vec2((uMouse.x - 0.5) * asp, uMouse.y - 0.5);
+  float t = uTime * 0.065;
+  vec2 dm = p - m; float md2 = dot(dm, dm);
+  vec2 pw = p - dm * 0.26 * exp(-md2 * 6.0);
+  vec2 q = vec2(fbm(pw * 1.5 + vec2(0.0, t)), fbm(pw * 1.5 + vec2(5.2, 1.3 - t)));
+  vec2 r = vec2(fbm(pw * 1.8 + 3.4 * q + vec2(1.7, 9.2) + 1.3 * t), fbm(pw * 1.8 + 3.4 * q + vec2(8.3, 2.8) - 1.1 * t));
+  float f = fbm(pw * 1.3 + (2.8 + uPulse * 2.0) * r);
+
+  vec3 hue = mix(uC1, uC2, smoothstep(0.15, 0.95, length(q)));
+  hue = mix(hue, uC3, smoothstep(0.35, 0.95, r.x));
+  float lum = smoothstep(0.22, 0.95, f);
+  lum = lum * lum * 1.35;
+  vec3 col = vec3(0.012, 0.011, 0.018) + hue * lum;
+  float silk = pow(1.0 - abs(sin(f * 10.0 + r.y * 4.0 - uTime * 0.4)), 22.0) * smoothstep(0.38, 0.85, f);
+  col += mix(hue, vec3(1.0), 0.45) * silk * 0.55;
+  col += hue * 0.22 * exp(-md2 * 14.0);
+  float fall = mix(0.26, 1.08, smoothstep(-0.05, 1.0, uv.y));
+  col *= fall * uDim * (1.0 + uPulse * 0.9);
+  vec2 vv = uv - 0.5; col *= 1.0 - dot(vv, vv) * 0.9;
+
+  if (uBlob.w > 0.002) {
+    vec2 bp = (gl_FragCoord.xy - uBlob.xy) / uBlob.z;
+    float bl = dot(bp, bp);
+    col += mix(uC1, uC2, 0.5 + 0.5 * bp.x) * 0.30 * uBlob.w * exp(-max(sqrt(bl) - 0.8, 0.0) * 2.2);
+    if (bl < 1.9) {
+      vec3 ro = vec3(0.0, 0.0, 3.3);
+      vec3 rd = normalize(vec3(bp * 0.355, -1.0));
+      float dist = 0.0; float hit = 0.0; float minD = 1000.0;
+      for (int i = 0; i < 48; i++) {
+        if (float(i) >= uSteps) break;
+        float d = sdBlob(ro + rd * dist);
+        minD = min(minD, d);
+        if (d < 0.0016) { hit = 1.0; break; }
+        dist += d;
+        if (dist > 5.5) break;
+      }
+      if (hit > 0.5) {
+        vec3 pos = ro + rd * dist; vec3 n = blobN(pos);
+        vec3 rf = reflect(rd, n);
+        float fr = pow(1.0 - max(dot(n, -rd), 0.0), 2.4);
+        vec3 env = mix(uC2 * 0.28, uC1, smoothstep(-0.6, 0.9, rf.y));
+        env = mix(env, uC3, smoothstep(0.05, 0.95, rf.x) * 0.85);
+        env *= 0.65 + 0.55 * fbm(rf.xy * 2.2 + uTime * 0.05);
+        vec3 irid = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + dot(n, vec3(0.6, 0.5, 0.4)) * 1.1 + uTime * 0.04));
+        vec3 bc = env * (0.22 + 0.85 * max(dot(n, normalize(vec3(-0.4, 0.7, 0.6))), 0.0));
+        bc += irid * fr * 0.6;
+        float sp = pow(max(dot(rf, normalize(vec3(-0.45, 0.65, 0.6))), 0.0), 56.0);
+        float sp2 = pow(max(dot(rf, normalize(vec3(0.75, -0.25, 0.6))), 0.0), 18.0);
+        bc += vec3(1.0) * sp * 1.6 + uC3 * sp2 * 0.6 + mix(uC1, vec3(1.0), 0.55) * fr * 0.7;
+        col = mix(col, bc, uBlob.w);
+      } else {
+        float aa = 1.7 / uBlob.z;
+        if (minD < aa) {
+          float e = 1.0 - minD / aa;
+          col = mix(col, mix(uC1, vec3(1.0), 0.55), e * e * 0.9 * uBlob.w);
+        }
+      }
+    }
+  }
+  col += (hash(gl_FragCoord.xy + fract(uTime * 3.7) * 311.0) - 0.5) * 0.035;
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+  const gl = {
+    canvas: null, ctx: null, prog: null, u: {}, ok: false, running: false, raf: null,
+    w: 0, h: 0, scale: 1, last: 0, t0: performance.now(), frames: [],
+    col: [[.65, .55, .98], [.91, .47, .98], [.38, .65, .98]], target: null,
+    mx: 0.62, my: 0.62, tmx: 0.62, tmy: 0.62, rx: 0, ry: 0, pulse: 0,
+    stage: null, blobAt: 0, blobVis: 0,
   };
 
-  function bgSetup() {
+  function glSetup() {
     const host = document.querySelector('.space-bg');
     if (!host) return;
     const c = document.createElement('canvas');
-    c.className = 'cosmos-canvas';
+    c.className = 'lux-gl';
     c.setAttribute('aria-hidden', 'true');
+    let ctx = null;
+    try {
+      ctx = c.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance' })
+        || c.getContext('experimental-webgl');
+    } catch (e) { ctx = null; }
+    if (!ctx || !buildProgram(ctx)) { document.documentElement.classList.add('no-gl'); return; }
     host.appendChild(c);
-    host.classList.add('has-canvas');
-    bg.canvas = c;
-    bg.ctx = c.getContext('2d');
-    bgResize();
-    window.addEventListener('resize', bgResize);
+    host.classList.add('has-gl');
+    gl.canvas = c; gl.ctx = ctx; gl.ok = true;
+    c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); gl.ok = false; glSync(); document.documentElement.classList.add('no-gl'); }, false);
+    glResize();
+    window.addEventListener('resize', glResize);
     window.addEventListener('pointermove', (e) => {
-      bg.tx = (e.clientX / window.innerWidth) * 2 - 1;
-      bg.ty = (e.clientY / window.innerHeight) * 2 - 1;
-      bg.havePointer = true;
+      gl.tmx = e.clientX / window.innerWidth;
+      gl.tmy = 1 - e.clientY / window.innerHeight;
     }, { passive: true });
-    document.addEventListener('visibilitychange', bgSync);
-    new MutationObserver(bgSync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    bgSync();
+    document.addEventListener('visibilitychange', glSync);
+    new MutationObserver(() => {
+      if (document.body.classList.contains('space-mode')) applyPalette('home');
+      else applyPalette(currentKey);
+      glSync();
+    }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    glSync();
   }
 
-  function bgResize() {
-    if (!bg.canvas) return;
-    bg.dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    bg.w = window.innerWidth;
-    bg.h = window.innerHeight;
-    bg.canvas.width = Math.round(bg.w * bg.dpr);
-    bg.canvas.height = Math.round(bg.h * bg.dpr);
-    bg.canvas.style.width = bg.w + 'px';
-    bg.canvas.style.height = bg.h + 'px';
-    const count = Math.min(isSmall() ? 90 : 230, Math.round(bg.w * bg.h / 7000));
-    bg.stars = [];
-    for (let i = 0; i < count; i++) {
-      const z = Math.random();             // 0 = far, 1 = near
-      bg.stars.push({
-        x: Math.random() * bg.w, y: Math.random() * bg.h, z,
-        r: 0.35 + z * 1.15, a: 0.25 + z * 0.6,
-        tw: rand(0.4, 1.4), ph: rand(0, 6.28),
-        hue: Math.random() < 0.18 ? (Math.random() < 0.5 ? [157, 180, 255] : [255, 217, 236]) : [255, 255, 255],
-      });
-    }
-    // A few slow distant "orbs" (soft coloured light) that drift across.
-    bg.blobs = [];
-    const n = isSmall() ? 3 : 5;
-    for (let i = 0; i < n; i++) {
-      bg.blobs.push({
-        x: Math.random() * bg.w, y: Math.random() * bg.h,
-        r: rand(160, 340) * (isSmall() ? 0.7 : 1), vx: rand(-4, 4), vy: rand(-3, 3),
-        tinted: i < 2, alpha: rand(0.08, 0.13),
-        col: [[56, 146, 255], [167, 139, 250], [47, 212, 255], [201, 162, 39], [217, 70, 139]][i % 5],
-      });
-    }
-    // two small distant planets in other section colours
-    bg.minis = [
-      { fx: 0.12, fy: 0.22, r: isSmall() ? 9 : 16, col: [56, 217, 255], ph: 0 },
-      { fx: 0.62, fy: 0.12, r: isSmall() ? 6 : 10, col: [244, 114, 182], ph: 2.1 },
-    ];
-    bgDraw(0, 0);
-  }
-
-  function shadedSphere(ctx, x, y, r, col, alpha) {
-    const glow = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 2.4);
-    glow.addColorStop(0, `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${0.28 * alpha})`);
-    glow.addColorStop(1, `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},0)`);
-    ctx.fillStyle = glow;
-    ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, 6.2832); ctx.fill();
-    const g = ctx.createRadialGradient(x - r * 0.38, y - r * 0.42, r * 0.05, x, y, r);
-    g.addColorStop(0, `rgba(255,255,255,${0.85 * alpha})`);
-    g.addColorStop(0.18, `rgba(${Math.min(255, col[0] + 60) | 0},${Math.min(255, col[1] + 60) | 0},${Math.min(255, col[2] + 60) | 0},${0.9 * alpha})`);
-    g.addColorStop(0.6, `rgba(${col[0] * 0.55 | 0},${col[1] * 0.55 | 0},${col[2] * 0.55 | 0},${0.95 * alpha})`);
-    g.addColorStop(1, `rgba(6,9,22,${alpha})`);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
-  }
-
-  // The big section planet that sits low on the right of every page: a lit
-  // sphere with an atmosphere, drifting cloud bands and a tilted ring whose
-  // front half passes in front of it. Its colour is the section you're in.
-  function drawPlanet(ctx, t) {
-    const small = isSmall();
-    const R = small ? bg.w * 0.62 : Math.min(bg.w, bg.h) * 0.46;
-    const cx = (small ? bg.w * 0.98 : bg.w * 0.9) - bg.px * 22;
-    const cy = (small ? bg.h * 1.04 : bg.h * 0.98) - Math.min(window.scrollY || 0, 2000) * 0.04 - bg.py * 14;
-    const [r, g, b] = bg.tint;
-    const A = small ? 0.75 : 1;
-    const tilt = -0.32, rx = R * 1.75, ry = R * 0.34;
-
-    // atmosphere
-    const atm = ctx.createRadialGradient(cx, cy, R * 0.85, cx, cy, R * 1.45);
-    atm.addColorStop(0, `rgba(${r | 0},${g | 0},${b | 0},${0.34 * A})`);
-    atm.addColorStop(1, `rgba(${r | 0},${g | 0},${b | 0},0)`);
-    ctx.fillStyle = atm;
-    ctx.beginPath(); ctx.arc(cx, cy, R * 1.45, 0, 6.2832); ctx.fill();
-
-    // ring, back half (behind the planet)
-    const ringPass = (front) => {
-      ctx.save();
-      ctx.translate(cx, cy); ctx.rotate(tilt);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rx, ry, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2);
-      ctx.lineWidth = R * 0.05;
-      ctx.strokeStyle = `rgba(${r | 0},${g | 0},${b | 0},${(front ? 0.26 : 0.14) * A})`;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rx * 0.9, ry * 0.9, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2);
-      ctx.lineWidth = 1.2;
-      ctx.strokeStyle = `rgba(255,255,255,${(front ? 0.22 : 0.1) * A})`;
-      ctx.stroke();
-      // sparkles travelling round the ring
-      for (let i = 0; i < 14; i++) {
-        const a = t * 0.045 + i * (Math.PI * 2 / 14);
-        const sy = Math.sin(a);
-        if ((sy > 0) !== front) continue;
-        const px = Math.cos(a) * rx * (0.88 + (i % 3) * 0.05), py = sy * ry * (0.88 + (i % 3) * 0.05);
-        ctx.fillStyle = `rgba(255,255,255,${(0.25 + 0.5 * Math.abs(sy)) * A})`;
-        ctx.beginPath(); ctx.arc(px, py, 1.1 + (i % 4) * 0.5, 0, 6.2832); ctx.fill();
-      }
-      ctx.restore();
+  function buildProgram(ctx) {
+    const sh = (type, src) => {
+      const s = ctx.createShader(type);
+      ctx.shaderSource(s, src); ctx.compileShader(s);
+      if (!ctx.getShaderParameter(s, ctx.COMPILE_STATUS)) { console.warn('URTO shader:', ctx.getShaderInfoLog(s)); return null; }
+      return s;
     };
-    ringPass(false);
-
-    // body
-    ctx.save();
-    ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.2832); ctx.clip();
-    const body = ctx.createRadialGradient(cx - R * 0.42, cy - R * 0.5, R * 0.05, cx, cy, R * 1.05);
-    body.addColorStop(0, `rgba(${Math.min(255, r + 70) | 0},${Math.min(255, g + 70) | 0},${Math.min(255, b + 70) | 0},${0.92 * A})`);
-    body.addColorStop(0.35, `rgba(${r * 0.6 | 0},${g * 0.6 | 0},${b * 0.6 | 0},${0.9 * A})`);
-    body.addColorStop(0.8, `rgba(${r * 0.16 + 6 | 0},${g * 0.16 + 9 | 0},${b * 0.16 + 22 | 0},${0.96 * A})`);
-    body.addColorStop(1, `rgba(4,6,16,${0.98 * A})`);
-    ctx.fillStyle = body;
-    ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
-    // slow cloud bands (the planet turning)
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 7; i++) {
-      const by = cy - R * 0.8 + i * R * 0.27;
-      const off = ((t * (6 + i * 1.7)) % (R * 2)) - R;
-      const bg2 = ctx.createLinearGradient(cx - R + off, 0, cx + R + off, 0);
-      bg2.addColorStop(0, 'rgba(255,255,255,0)');
-      bg2.addColorStop(0.5, `rgba(255,255,255,${(0.035 + (i % 2) * 0.025) * A})`);
-      bg2.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = bg2;
-      ctx.beginPath(); ctx.ellipse(cx, by, R * 1.1, R * (0.04 + (i % 3) * 0.02), -0.12, 0, 6.2832); ctx.fill();
-    }
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.restore();
-    // rim light
-    const rim = ctx.createLinearGradient(cx - R, cy - R, cx + R * 0.2, cy + R * 0.2);
-    rim.addColorStop(0, `rgba(255,255,255,${0.55 * A})`);
-    rim.addColorStop(0.4, `rgba(${r | 0},${g | 0},${b | 0},${0.45 * A})`);
-    rim.addColorStop(1, `rgba(${r | 0},${g | 0},${b | 0},0)`);
-    ctx.strokeStyle = rim; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.arc(cx, cy, R - 1, 0, 6.2832); ctx.stroke();
-
-    ringPass(true);
+    const vs = sh(ctx.VERTEX_SHADER, VERT), fs = sh(ctx.FRAGMENT_SHADER, FRAG);
+    if (!vs || !fs) return false;
+    const p = ctx.createProgram();
+    ctx.attachShader(p, vs); ctx.attachShader(p, fs);
+    ctx.bindAttribLocation(p, 0, 'a');
+    ctx.linkProgram(p);
+    if (!ctx.getProgramParameter(p, ctx.LINK_STATUS)) return false;
+    ctx.useProgram(p);
+    const buf = ctx.createBuffer();
+    ctx.bindBuffer(ctx.ARRAY_BUFFER, buf);
+    ctx.bufferData(ctx.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), ctx.STATIC_DRAW);
+    ctx.enableVertexAttribArray(0);
+    ctx.vertexAttribPointer(0, 2, ctx.FLOAT, false, 0, 0);
+    for (const n of ['uRes', 'uTime', 'uMouse', 'uC1', 'uC2', 'uC3', 'uBlob', 'uRot', 'uPulse', 'uDim', 'uOct', 'uSteps']) gl.u[n] = ctx.getUniformLocation(p, n);
+    gl.prog = p;
+    return true;
   }
 
-  function bgSync() {
-    const want = !!bg.canvas && !document.hidden && !document.body.classList.contains('space-mode');
-    if (want && !bg.running) {
-      bg.running = true;
-      bg.last = performance.now();
-      if (reduced()) { bgDraw(0, bg.last / 1000); bg.running = false; return; }
-      bg.raf = requestAnimationFrame(bgTick);
-    } else if (!want && bg.running) {
-      bg.running = false;
-      if (bg.raf) cancelAnimationFrame(bg.raf);
-      bg.raf = null;
+  function glResize() {
+    if (!gl.canvas) return;
+    const w = window.innerWidth, h = window.innerHeight;
+    const dpr = window.devicePixelRatio || 1;
+    const budget = isSmall() ? 420000 : 1100000;
+    if (!gl.userScale) gl.scale = Math.min(dpr, Math.sqrt(budget / Math.max(1, w * h)));
+    gl.w = Math.max(2, Math.round(w * gl.scale));
+    gl.h = Math.max(2, Math.round(h * gl.scale));
+    gl.canvas.width = gl.w; gl.canvas.height = gl.h;
+    gl.canvas.style.width = w + 'px'; gl.canvas.style.height = h + 'px';
+    if (gl.ok) gl.ctx.viewport(0, 0, gl.w, gl.h);
+    if (!gl.running) glDraw(0, (performance.now() - gl.t0) / 1000);
+  }
+
+  function glSync() {
+    const want = gl.ok && !gl.paused && !document.hidden && !document.body.classList.contains('space-mode');
+    if (want && !gl.running) {
+      gl.running = true;
+      gl.last = performance.now();
+      if (reduced()) { glDraw(0, 4); gl.running = false; return; }
+      gl.raf = requestAnimationFrame(glTick);
+    } else if (!want && gl.running) {
+      gl.running = false;
+      if (gl.raf) cancelAnimationFrame(gl.raf);
+      gl.raf = null;
     }
   }
 
-  function bgTick(now) {
-    if (!bg.running) return;
-    bg.raf = requestAnimationFrame(bgTick);
-    const dtMs = now - bg.last;
-    if (dtMs < 32) return;                 // ~30 fps is plenty for a backdrop
-    bg.last = now;
-    bgDraw(Math.min(dtMs / 1000, 0.1), now / 1000);
+  function glTick(now) {
+    if (!gl.running) return;
+    gl.raf = requestAnimationFrame(glTick);
+    const dtMs = now - gl.last;
+    if (dtMs < 31) return;                 // ~30 fps keeps it smooth and cool
+    gl.last = now;
+    // If frames are coming slowly, draw fewer pixels (down to 30%).
+    gl.frames.push(dtMs);
+    if (gl.frames.length > 40) gl.frames.shift();
+    if (gl.frames.length === 40) {
+      const avg = gl.frames.reduce((a, b) => a + b, 0) / 40;
+      if (avg > 52 && gl.scale > 0.32) { gl.scale *= 0.8; gl.userScale = true; gl.frames = []; glResize(); }
+    }
+    glDraw(Math.min(dtMs / 1000, 0.1), (now - gl.t0) / 1000);
   }
 
-  function bgDraw(dt, t) {
-    const ctx = bg.ctx;
-    if (!ctx) return;
-    ctx.setTransform(bg.dpr, 0, 0, bg.dpr, 0, 0);
-    ctx.clearRect(0, 0, bg.w, bg.h);
-    // ease the section tint and the pointer parallax
-    for (let i = 0; i < 3; i++) bg.tint[i] += (bg.tintTarget[i] - bg.tint[i]) * Math.min(1, dt * 1.6);
-    bg.px += (bg.tx - bg.px) * Math.min(1, dt * 2);
-    bg.py += (bg.ty - bg.py) * Math.min(1, dt * 2);
+  function easeOutBack(x) { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
+
+  function glDraw(dt, t) {
+    if (!gl.ok) return;
+    const c = gl.ctx, u = gl.u;
+    if (gl.target) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) gl.col[i][j] += (gl.target[i][j] - gl.col[i][j]) * Math.min(1, dt * 2.4 || 1);
+    const k = Math.min(1, dt * 2.2);
+    gl.mx += (gl.tmx - gl.mx) * k; gl.my += (gl.tmy - gl.my) * k;
+    gl.rx += ((gl.tmx - 0.5) * 1.1 - gl.rx) * k; gl.ry += ((0.5 - gl.tmy) * 0.7 - gl.ry) * k;
+    gl.pulse *= Math.exp(-(dt || 0) * 1.9);
     const scrollY = window.scrollY || 0;
 
-    // nebula light
-    ctx.globalCompositeOperation = 'lighter';
-    for (const b of bg.blobs) {
-      b.x += b.vx * dt; b.y += b.vy * dt;
-      if (b.x < -b.r) b.x = bg.w + b.r; if (b.x > bg.w + b.r) b.x = -b.r;
-      if (b.y < -b.r) b.y = bg.h + b.r; if (b.y > bg.h + b.r) b.y = -b.r;
-      const col = b.tinted ? bg.tint : b.col;
-      const x = b.x - bg.px * 18, y = b.y - bg.py * 12;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, b.r);
-      g.addColorStop(0, `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${b.alpha * (b.tinted ? 1.35 : 1)})`);
-      g.addColorStop(1, `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},0)`);
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(x, y, b.r, 0, 6.2832); ctx.fill();
-    }
-
-    // stars, with depth parallax (near stars move more with pointer/scroll)
-    for (const s of bg.stars) {
-      s.x -= (2 + s.z * 6) * dt;           // slow drift, like the Home starfield
-      if (s.x < -4) s.x = bg.w + 4;
-      let x = s.x - bg.px * s.z * 14;
-      let y = (s.y - scrollY * s.z * 0.06 - bg.py * s.z * 9) % bg.h;
-      if (y < 0) y += bg.h;
-      const a = s.a * (0.72 + 0.28 * Math.sin(t * s.tw + s.ph));
-      ctx.fillStyle = `rgba(${s.hue[0]},${s.hue[1]},${s.hue[2]},${a})`;
-      ctx.beginPath(); ctx.arc(x, y, s.r, 0, 6.2832); ctx.fill();
-    }
-
-    // distant mini planets
-    if (bg.minis) for (const m of bg.minis) {
-      const x = m.fx * bg.w - bg.px * 8 + Math.sin(t * 0.05 + m.ph) * 20;
-      const y = m.fy * bg.h - bg.py * 6 + Math.cos(t * 0.04 + m.ph) * 12;
-      shadedSphere(ctx, x, y, m.r, m.col, 0.8);
-    }
-    ctx.globalCompositeOperation = 'source-over';
-    drawPlanet(ctx, t);
-    // soft light that follows the pointer
-    if (!isSmall() && bg.havePointer) {
-      const lx = (bg.tx + 1) / 2 * bg.w, ly = (bg.ty + 1) / 2 * bg.h;
-      const lg = ctx.createRadialGradient(lx, ly, 0, lx, ly, 320);
-      lg.addColorStop(0, `rgba(${bg.tint[0] | 0},${bg.tint[1] | 0},${bg.tint[2] | 0},0.10)`);
-      lg.addColorStop(1, `rgba(${bg.tint[0] | 0},${bg.tint[1] | 0},${bg.tint[2] | 0},0)`);
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = lg;
-      ctx.beginPath(); ctx.arc(lx, ly, 320, 0, 6.2832); ctx.fill();
-    }
-    ctx.globalCompositeOperation = 'lighter';
-
-    // a rare, quiet shooting star
-    if (!bg.shooting && t > bg.nextShootAt && dt > 0) {
-      if (bg.nextShootAt === 0) bg.nextShootAt = t + rand(8, 20);
-      else {
-        bg.shooting = { x: rand(bg.w * 0.2, bg.w), y: rand(0, bg.h * 0.45), vx: -rand(420, 620), vy: rand(120, 220), life: 0 };
-        bg.nextShootAt = t + rand(18, 40);
+    // the blob sits in the visible section's header
+    let blob = [0, 0, 1, 0];
+    const st = gl.stage;
+    if (st && st.isConnected && st.offsetParent !== null) {
+      const r = st.getBoundingClientRect();
+      if (r.bottom > -40 && r.top < window.innerHeight + 40 && r.width > 0) {
+        const since = (performance.now() - gl.blobAt) / 1000;
+        const grow = reduced() ? 1 : easeOutBack(Math.min(1, since / 1.25));
+        const fade = reduced() ? 1 : Math.min(1, since / 0.45);
+        const cx = (r.left + r.width / 2) * gl.scale;
+        const cy = (window.innerHeight - (r.top + r.height / 2)) * gl.scale;
+        blob = [cx, cy, Math.max(1, r.width * 0.5 * gl.scale * (0.35 + 0.65 * grow)), fade];
       }
     }
-    if (bg.shooting) {
-      const m = bg.shooting;
-      m.life += dt; m.x += m.vx * dt; m.y += m.vy * dt;
-      const fade = Math.max(0, 1 - m.life / 1.1);
-      const g = ctx.createLinearGradient(m.x, m.y, m.x - m.vx * 0.16, m.y - m.vy * 0.16);
-      g.addColorStop(0, `rgba(255,255,255,${0.75 * fade})`);
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.strokeStyle = g; ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x - m.vx * 0.16, m.y - m.vy * 0.16); ctx.stroke();
-      if (fade <= 0) bg.shooting = null;
-    }
-    ctx.globalCompositeOperation = 'source-over';
+    c.uniform2f(u.uRes, gl.w, gl.h);
+    c.uniform1f(u.uTime, t);
+    c.uniform2f(u.uMouse, gl.mx, gl.my);
+    c.uniform3fv(u.uC1, gl.col[0]); c.uniform3fv(u.uC2, gl.col[1]); c.uniform3fv(u.uC3, gl.col[2]);
+    c.uniform4f(u.uBlob, blob[0], blob[1], blob[2], blob[3]);
+    c.uniform2f(u.uRot, gl.rx, gl.ry);
+    c.uniform1f(u.uPulse, gl.pulse);
+    c.uniform1f(u.uDim, 1 - 0.38 * Math.min(1, scrollY / 700));
+    c.uniform1f(u.uOct, gl.scale < 0.45 || isSmall() ? 4 : 5);
+    c.uniform1f(u.uSteps, isSmall() ? 34 : 48);
+    c.drawArrays(c.TRIANGLES, 0, 3);
   }
 
   /* ------------------------------------------------------------------ */
-  /* Section identity: nav orbs, title emblems, warp ring                */
+  /* Top bar: brand mark, section crumb, Miami clock                     */
   /* ------------------------------------------------------------------ */
-  function orbEmblemHtml(cls) {
-    return `<span class="${cls}" aria-hidden="true"><span class="co-sphere"></span>` +
-      `<span class="co-ring"></span><span class="co-orbit"><span class="co-ox"><span class="co-oy"><span class="co-sat"></span></span></span></span></span>`;
+  let crumbEl = null, clockEl = null;
+  function decorateTopbar() {
+    const brand = document.querySelector('.topbar .brand');
+    if (!brand || brand.querySelector('.lux-mark')) return;
+    const svg = brand.querySelector(':scope > svg');
+    const mark = document.createElement('span');
+    mark.className = 'lux-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.innerHTML = '<svg viewBox="0 0 32 32"><path d="M16 6 L27 15 H23 V26 H9 V15 H5 Z" fill="#fff"/><rect x="13" y="18" width="6" height="8" fill="#0a0a0f"/></svg>';
+    if (svg) svg.replaceWith(mark); else brand.prepend(mark);
+    const crumb = document.createElement('span');
+    crumb.className = 'lux-crumb';
+    crumb.innerHTML = '<i>/</i><span class="lux-crumb-txt"></span>';
+    brand.appendChild(crumb);
+    crumbEl = crumb.querySelector('.lux-crumb-txt');
+    const clock = document.createElement('span');
+    clock.className = 'lux-clock';
+    clock.innerHTML = '<i></i><span>Miami</span> <b></b>';
+    brand.appendChild(clock);
+    clockEl = clock.querySelector('b');
+    tickClock();
+    setInterval(tickClock, 15000);
+  }
+  function tickClock() {
+    if (!clockEl) return;
+    try {
+      clockEl.textContent = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date());
+    } catch (e) { clockEl.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
   }
 
-  const TAB_LABELS = {
-    home: 'Home', lookup: 'Skip Trace', crm: 'CRM', dialer: 'Dialer', map: 'Map', txn: 'Deals',
-    showing: 'Showings', eos: 'EOS', whiteboard: 'Board', commission: 'Money',
-  };
-  const HERO_KICKERS = {
-    lookup: 'Owner search', crm: 'Relationships', dialer: 'Power dialer', map: 'Your market', txn: 'Transactions',
-    showing: 'Route planner', eos: 'Accountability', whiteboard: 'Notes to self', commission: 'Earnings',
-  };
-
+  /* ------------------------------------------------------------------ */
+  /* Navigation: icons + a glowing pill that glides to the active tab    */
+  /* ------------------------------------------------------------------ */
+  let glider = null;
   function decorateNav() {
-    let n = 0;
     for (const [key, id] of Object.entries(TAB_IDS)) {
       const btn = document.getElementById(id);
-      if (!btn || btn.querySelector('.tab-orb')) continue;
-      btn.style.setProperty('--orb', SECTION_COLORS[key]);
+      if (!btn || btn.querySelector('.tab-ico')) continue;
+      const pal = PALETTES[key];
+      btn.style.setProperty('--orb', pal[0]);
+      btn.style.setProperty('--orb2', pal[1]);
       const full = btn.textContent.trim();
       btn.title = full;
       btn.setAttribute('aria-label', full);
       btn.textContent = '';
-      btn.insertAdjacentHTML('afterbegin', orbEmblemHtml('tab-orb') +
-        `<span class="tab-label">${TAB_LABELS[key] || full}</span>`);
+      btn.insertAdjacentHTML('afterbegin',
+        `<span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[key] || ''}</svg></span>` +
+        `<span class="tab-label">${TAB_LABELS[key] || esc(full)}</span>`);
       btn.dataset.cosmoKey = key;
     }
+    const tabs = document.querySelector('.tabs');
+    if (tabs && !tabs.querySelector('.lux-glider')) {
+      glider = document.createElement('span');
+      glider.className = 'lux-glider';
+      glider.setAttribute('aria-hidden', 'true');
+      tabs.prepend(glider);
+      window.addEventListener('resize', () => moveGlider(true));
+    }
+  }
+  function moveGlider(instant) {
+    if (!glider) return;
+    const btn = document.querySelector('.tabs .tab-btn.active');
+    if (!btn || btn.offsetParent === null) { glider.style.opacity = '0'; return; }
+    const pal = PALETTES[btn.dataset.cosmoKey] || PALETTES.crm;
+    glider.style.setProperty('--g1', pal[0]);
+    glider.style.setProperty('--g2', pal[1]);
+    if (instant) glider.style.transition = 'none';
+    glider.style.width = btn.offsetWidth + 'px';
+    glider.style.height = btn.offsetHeight + 'px';
+    glider.style.transform = `translate(${btn.offsetLeft}px, ${btn.offsetTop}px)`;
+    glider.style.opacity = '1';
+    if (instant) { void glider.offsetWidth; glider.style.transition = ''; }
+    if (btn.scrollIntoView && isSmall() && !instant) {
+      try { btn.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', inline: 'center', block: 'nearest' }); } catch (e) { /* old browsers */ }
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Section headers                                                      */
+  /* ------------------------------------------------------------------ */
+  function titleHtml(key, fallback) {
+    const parts = TITLES[key];
+    if (!parts) {
+      const words = String(fallback || '').trim().split(/\s+/);
+      return words.map((w, i) => `<span class="lw${i === words.length - 1 && words.length > 1 ? ' acc' : ''}"><span class="li" style="--i:${i}">${esc(w)}</span></span>`).join(' ');
+    }
+    let html = '';
+    parts.forEach((raw, i) => {
+      const acc = raw.startsWith('*');
+      const glue = raw.endsWith('+');
+      const w = raw.replace(/^\*/, '').replace(/\+$/, '');
+      html += `<span class="lw${acc ? ' acc' : ''}"><span class="li" style="--i:${i}">${esc(w)}</span></span>`;
+      if (!glue && i < parts.length - 1) html += ' ';
+    });
+    return html;
+  }
+
+  function decorateSections() {
+    const order = Array.from(document.querySelectorAll('.tabs .tab-btn'))
+      .map(b => b.dataset.cosmoKey).filter(k => k && k !== 'home');
     for (const [key, id] of Object.entries(SECTION_IDS)) {
       const sec = document.getElementById(id);
       if (!sec) continue;
-      n++;
-      sec.style.setProperty('--sec', SECTION_COLORS[key]);
+      const pal = PALETTES[key];
+      sec.style.setProperty('--sec', pal[0]);
+      sec.style.setProperty('--sec2', pal[1]);
+      sec.style.setProperty('--sec3', pal[2]);
       sec.dataset.cosmoKey = key;
       const h1 = sec.querySelector(':scope > h1');
-      if (h1 && !sec.querySelector(':scope > .sec-hero')) {
-        // Each page opens with a hero: its Home orb, large, with two orbits.
-        const hero = document.createElement('div');
-        hero.className = 'sec-hero';
-        hero.innerHTML = `<span class="hero-orb" aria-hidden="true"><span class="hero-halo"></span>` +
-          `<span class="co-ring"></span><span class="co-ring r2"></span><span class="co-sphere"></span>` +
-          `<span class="co-orbit"><span class="co-ox"><span class="co-oy"><span class="co-sat"></span></span></span></span>` +
-          `<span class="co-orbit r2"><span class="co-ox"><span class="co-oy"><span class="co-sat"></span></span></span></span></span>` +
-          `<div class="hero-text"><div class="hero-kicker"><span>URTO</span> · ${HERO_KICKERS[key] || ''}</div></div>`;
-        h1.before(hero);
-        const text = hero.querySelector('.hero-text');
-        text.appendChild(h1);
-        const sub = hero.nextElementSibling && hero.nextElementSibling.classList.contains('sub') ? hero.nextElementSibling : null;
-        if (sub) text.appendChild(sub);
+      if (!h1 || sec.querySelector(':scope > .lux-hero')) continue;
+      const idx = Math.max(1, order.indexOf(key) + 1);
+      const hero = document.createElement('header');
+      hero.className = 'lux-hero';
+      hero.innerHTML =
+        `<div class="lux-ghost" aria-hidden="true">${String(idx).padStart(2, '0')}</div>` +
+        `<div class="lux-stage" aria-hidden="true"><span class="lux-css-orb"></span></div>` +
+        `<div class="lux-hero-text">` +
+          `<div class="lux-hero-top"><span class="lux-idx">${String(idx).padStart(2, '0')}</span><span class="lux-line"></span>` +
+          `<span class="lux-kick">${esc(KICKERS[key] || '')}</span><span class="lux-live"><i></i>Live</span></div>` +
+        `</div>` +
+        `<div class="lux-stats" hidden></div>`;
+      const sub = h1.nextElementSibling && h1.nextElementSibling.classList.contains('sub') ? h1.nextElementSibling : null;
+      h1.before(hero);
+      const text = hero.querySelector('.lux-hero-text');
+      h1.innerHTML = titleHtml(key, h1.textContent);
+      text.appendChild(h1);
+      if (sub) text.appendChild(sub);
+      text.appendChild(hero.querySelector('.lux-stats'));
+      // the marquee band under the header
+      const words = MARQUEE[key] || [];
+      if (words.length) {
+        const big = words.map((w, i) => `<span class="mw${i % 3 === 1 ? ' fill' : i % 3 === 2 ? ' serif' : ''}">${esc(w)}</span><span class="mx">✦</span>`).join('');
+        const small = words.map(w => `<span class="ms">${esc(w)}</span><span class="mdot"></span>`).join('');
+        const mq = document.createElement('div');
+        mq.className = 'lux-marquee';
+        mq.setAttribute('aria-hidden', 'true');
+        mq.innerHTML =
+          `<div class="lux-mq-row"><div class="lux-mq-track">${big}${big}</div></div>` +
+          `<div class="lux-mq-row rev"><div class="lux-mq-track">${small}${small}${small}${small}</div></div>`;
+        hero.after(mq);
       }
+      if (statsStore[key]) renderStats(key);
     }
   }
 
+  /* Live numbers in a section's header: UrtoCosmos.stats('crm', [{value, label, tone, format}]) */
+  const statsStore = {};
+  function stats(key, items) {
+    statsStore[key] = (items || []).filter(Boolean);
+    renderStats(key);
+  }
+  function renderStats(key) {
+    const sec = document.getElementById(SECTION_IDS[key] || '');
+    const box = sec && sec.querySelector('.lux-stats');
+    if (!box) return;
+    const items = statsStore[key] || [];
+    if (!items.length) { box.hidden = true; return; }
+    box.hidden = false;
+    const sig = items.map(i => i.label).join('|');
+    if (box.dataset.sig !== sig) {
+      box.dataset.sig = sig;
+      box.innerHTML = items.map((it, i) =>
+        `<div class="lux-stat${it.tone ? ' tone-' + esc(it.tone) : ''}" style="--i:${i}"><b data-cosmo-val="0">0</b><span>${esc(it.label)}</span></div>`).join('');
+    }
+    const cells = box.querySelectorAll('.lux-stat');
+    items.forEach((it, i) => {
+      const cell = cells[i];
+      if (!cell) return;
+      cell.className = 'lux-stat' + (it.tone ? ' tone-' + it.tone : '');
+      const b = cell.querySelector('b');
+      const v = Number(it.value);
+      if (isFinite(v)) countUp(b, v, { format: it.format || (n => Math.round(n).toLocaleString()), duration: 1200 });
+      else { b.textContent = String(it.value == null ? '—' : it.value); b.dataset.cosmoVal = '0'; }
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Section switch                                                       */
+  /* ------------------------------------------------------------------ */
   let lastTabClick = null;
   document.addEventListener('pointerdown', (e) => {
     const btn = e.target.closest && e.target.closest('.tab-btn');
-    if (btn) lastTabClick = { btn, at: performance.now() };
+    if (btn) lastTabClick = { btn, at: performance.now(), x: e.clientX, y: e.clientY };
   }, true);
 
-  function warpFrom(btn, color) {
-    if (reduced() || !btn) return;
-    const orb = btn.querySelector('.tab-orb') || btn;
-    const r = orb.getBoundingClientRect();
-    const ring = document.createElement('div');
-    ring.className = 'cosmo-warp';
-    ring.style.left = (r.left + r.width / 2) + 'px';
-    ring.style.top = (r.top + r.height / 2) + 'px';
-    ring.style.setProperty('--wc', color);
-    document.body.appendChild(ring);
-    setTimeout(() => ring.remove(), 1100);
+  function wash(x, y, key) {
+    if (reduced()) return;
+    const pal = PALETTES[key] || PALETTES.crm;
+    const w = document.createElement('div');
+    w.className = 'lux-wash';
+    w.style.setProperty('--x', x + 'px');
+    w.style.setProperty('--y', y + 'px');
+    w.style.setProperty('--w1', pal[0]);
+    w.style.setProperty('--w2', pal[1]);
+    w.style.setProperty('--w3', pal[2]);
+    document.body.appendChild(w);
+    setTimeout(() => w.remove(), 1300);
   }
 
   function setSection(key, opts) {
-    const color = SECTION_COLORS[key] || SECTION_COLORS.crm;
-    bg.tintTarget = hexToRgb(color);
-    document.documentElement.style.setProperty('--sec-now', color);
+    currentKey = key;
+    applyPalette(key);
     document.body.dataset.section = key;
+    if (crumbEl) {
+      crumbEl.textContent = TAB_LABELS[key] || key;
+      crumbEl.classList.remove('swap'); void crumbEl.offsetWidth; crumbEl.classList.add('swap');
+    }
+    moveGlider(!!(opts && opts.silent));
     const sec = document.getElementById(SECTION_IDS[key] || '');
+    const hero = sec && sec.querySelector(':scope > .lux-hero');
+    if (hero) {
+      hero.classList.remove('play'); void hero.offsetWidth; hero.classList.add('play');
+      gl.stage = hero.querySelector('.lux-stage');
+      gl.blobAt = performance.now();
+    } else gl.stage = null;
+    gl.pulse = opts && opts.silent ? 0.25 : 1;
     if (sec) staggerCards(sec);
-    const fromClick = lastTabClick && performance.now() - lastTabClick.at < 800;
-    if (fromClick && !(opts && opts.silent)) warpFrom(lastTabClick.btn, color);
+    const fromClick = lastTabClick && performance.now() - lastTabClick.at < 900;
+    if (fromClick && !(opts && opts.silent)) wash(lastTabClick.x, lastTabClick.y, key);
     lastTabClick = null;
+    if (!gl.running && gl.ok) glDraw(0, 4);
   }
 
-  // Cards inside a freshly shown section rise in one after another.
+  // Cards inside a freshly shown section rise in out of a blur, one after
+  // another; ones below the fold wait until they're scrolled into view.
+  const waitIO = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      const c = en.target;
+      waitIO.unobserve(c);
+      c.classList.remove('lux-wait');
+      c.style.setProperty('--ci', 0);
+      c.classList.remove('lux-rise'); void c.offsetWidth; c.classList.add('lux-rise');
+    }
+  }, { rootMargin: '0px 0px -6% 0px' }) : null;
+
   function staggerCards(sec) {
     if (reduced()) return;
     const cards = sec.querySelectorAll(':scope > .card, :scope > div > .card, :scope > .card-row > .card');
     let i = 0;
+    const vh = window.innerHeight;
     cards.forEach((c) => {
-      if (c.offsetParent === null || i > 9) return;
+      if (c.offsetParent === null) return;
+      const top = c.getBoundingClientRect().top;
+      if (waitIO && top > vh * 1.02) {
+        c.classList.remove('lux-rise');
+        c.classList.add('lux-wait');
+        waitIO.observe(c);
+        return;
+      }
+      if (i > 9) return;
       c.style.setProperty('--ci', i++);
-      c.classList.remove('cosmo-rise');
+      c.classList.remove('lux-rise', 'lux-wait');
       void c.offsetWidth;
-      c.classList.add('cosmo-rise');
+      c.classList.add('lux-rise');
     });
   }
 
-  /* Pointer spotlight on glass cards (one listener for the whole page). */
+  /* Pointer spotlight on panels (one listener for the whole page). */
   let spotEl = null, spotQueued = false, spotEv = null;
+  const SPOT_SEL = '.client-card, .txn-card, .contact-list-card, .card, .dialer-card, .lux-hero';
   function spotUpdate() {
     spotQueued = false;
     const e = spotEv;
     if (!e) return;
-    const card = e.target && e.target.closest ? e.target.closest('.client-card, .txn-card, .contact-list-card, .card, .dialer-card, .sec-hero') : null;
+    const card = e.target && e.target.closest ? e.target.closest(SPOT_SEL) : null;
     if (spotEl && spotEl !== card) {
       spotEl.classList.remove('spot-on');
       spotEl.style.removeProperty('--rx'); spotEl.style.removeProperty('--ry');
@@ -454,11 +666,9 @@
     const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
     card.style.setProperty('--mx', (fx * 100).toFixed(1) + '%');
     card.style.setProperty('--my', (fy * 100).toFixed(1) + '%');
-    // small tiles lean toward the pointer (3D); big panels just light up
-    if (!reduced() && card.matches('.client-card, .txn-card, .contact-list-card, .sec-hero')) {
-      const k = card.classList.contains('sec-hero') ? 2.2 : 4;
-      card.style.setProperty('--rx', ((0.5 - fy) * k).toFixed(2) + 'deg');
-      card.style.setProperty('--ry', ((fx - 0.5) * k * 1.3).toFixed(2) + 'deg');
+    if (!reduced() && card.matches('.client-card, .txn-card, .contact-list-card')) {
+      card.style.setProperty('--rx', ((0.5 - fy) * 5).toFixed(2) + 'deg');
+      card.style.setProperty('--ry', ((fx - 0.5) * 6.5).toFixed(2) + 'deg');
     }
     card.classList.add('spot-on');
   }
@@ -511,7 +721,6 @@
     const small = W < 520;
     const gapX = small ? 9 : 34, gapY = small ? 24 : 34;
     const items = f.items.filter(it => it.el.isConnected && it.el.style.display !== 'none');
-    // measure
     for (const it of items) { it.w = it.el.offsetWidth; it.h = it.el.offsetHeight; }
     const rows = [];
     let row = [], rowW = 0;
@@ -565,7 +774,7 @@
       const amp = f.calm * (1 - it.hover);
       const dx = Math.sin(t * it.wx + it.px) * it.ax * amp + Math.sin(t * it.wx * 0.37 + it.py) * it.ax * 0.35 * amp;
       const dy = Math.sin(t * it.wy + it.py) * it.ay * amp;
-      // entrance: released from the middle of the field into its own orbit
+      // entrance: released from the middle of the field into its own place
       // (or, after a re-render, glides from where it was before)
       const k = 1 - Math.pow(1 - Math.min(1, Math.max(0, (intro * 1.4 - it.delay))), 3);
       const sx = it.fromX != null ? it.fromX : f.cx - it.w / 2;
@@ -573,14 +782,14 @@
       const x = sx + (it.hx + dx - sx) * k;
       const y = sy + (it.hy + dy - sy) * k;
       it.el.style.opacity = String(it.fromX != null ? 1 : Math.min(1, k * 1.3));
-      place(it, x, y, 1 + it.hover * 0.06);
+      place(it, x, y, 1 + it.hover * 0.07);
       if (it.el.dataset.id) lastPos.set(it.el.dataset.id, [x, y]);
     }
-    drawLinks(f);
+    drawLinks(f, t);
   }
 
-  // Faint "constellation" lines from each orb to its nearest neighbours.
-  function drawLinks(f) {
+  // Thin light lines from each orb to its nearest neighbours.
+  function drawLinks(f, t) {
     if (!f.canvas) return;
     const ctx = f.canvas.getContext('2d');
     ctx.setTransform(f.dpr || 1, 0, 0, f.dpr || 1, 0, 0);
@@ -592,7 +801,6 @@
     const maxD = f.linkDist;
     ctx.lineWidth = 1;
     for (let i = 0; i < pts.length; i++) {
-      // two nearest neighbours to the right/below, so each pair is drawn once
       let best = [], bd = [Infinity, Infinity];
       for (let j = i + 1; j < pts.length; j++) {
         const d = Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y);
@@ -602,8 +810,12 @@
       for (let k = 0; k < 2; k++) {
         const j = best[k];
         if (j == null) continue;
-        const a = 0.16 * (1 - bd[k] / maxD);
-        ctx.strokeStyle = `rgba(${r},${g},${b},${a.toFixed(3)})`;
+        const a = 0.22 * (1 - bd[k] / maxD);
+        const grad = ctx.createLinearGradient(pts[i].x, pts[i].y, pts[j].x, pts[j].y);
+        grad.addColorStop(0, `rgba(${r},${g},${b},${a.toFixed(3)})`);
+        grad.addColorStop(0.5, `rgba(255,255,255,${(a * 0.9).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${r},${g},${b},${a.toFixed(3)})`);
+        ctx.strokeStyle = grad;
         ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y); ctx.stroke();
       }
     }
@@ -619,14 +831,12 @@
    * UrtoCosmos.float(container, opts)
    *   container: element holding ".cosmo-orb" children (each has an optional
    *              ".cosmo-sphere" — its centre is where link lines attach).
-   *   opts.color: link/glow colour (hex). opts.links: draw constellation lines.
+   *   opts.color: link/glow colour (hex). opts.links: draw link lines.
    *   opts.drift: multiplier for how far orbs wander (1 = default, ~10px).
    * Returns { freeze(bool), relayout(), destroy() }.
    */
   function float(container, opts = {}) {
     if (!container) return null;
-    // remember where the previous render's orbs were, so a re-render (a
-    // search, a tier move) glides them instead of replaying the entrance
     const prev = new Map();
     if (container.__cosmoField) {
       for (const it of container.__cosmoField.items) if (it.x != null && it.el.dataset.id) prev.set(it.el.dataset.id, [it.x, it.y]);
@@ -649,6 +859,7 @@
     const items = orbs.map((el, i) => {
       const rnd = seeded(el.dataset.id || el.textContent || i);
       const sphere = el.querySelector('.cosmo-sphere');
+      if (sphere && !sphere.style.getPropertyValue('--sa')) sphere.style.setProperty('--sa', Math.round(rnd() * 360) + 'deg');
       const it = {
         el, hover: 0, hovered: false,
         ax: (small ? 3 + rnd() * 3 : 7 + rnd() * 7) * drift,
@@ -715,24 +926,447 @@
     const step = (now) => {
       if (el.__cosmoTok !== tok) return;
       const k = Math.min(1, (now - start) / dur);
-      const e = 1 - Math.pow(1 - k, 3);
-      el.textContent = fmt(from + (to - from) * e);
+      const e = 1 - Math.pow(1 - k, 4);
+      el.textContent = fmt(k >= 1 ? to : from + (to - from) * e);
       if (k < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }
 
-  /* A small burst of light from an element (a saved call, a moved tier). */
+  /* A burst of light from an element (a saved call, a moved tier). */
   function pulse(el, color) {
     if (!el || reduced()) return;
     const r = el.getBoundingClientRect();
-    const p = document.createElement('div');
-    p.className = 'cosmo-pulse';
-    p.style.left = (r.left + r.width / 2) + 'px';
-    p.style.top = (r.top + r.height / 2) + 'px';
-    p.style.setProperty('--wc', color || 'var(--sec-now, #d4af37)');
-    document.body.appendChild(p);
-    setTimeout(() => p.remove(), 900);
+    for (let i = 0; i < 2; i++) {
+      const p = document.createElement('div');
+      p.className = 'cosmo-pulse';
+      p.style.left = (r.left + r.width / 2) + 'px';
+      p.style.top = (r.top + r.height / 2) + 'px';
+      p.style.animationDelay = (i * 140) + 'ms';
+      p.style.setProperty('--wc', color || 'var(--sec-now, #d4af37)');
+      document.body.appendChild(p);
+      setTimeout(() => p.remove(), 1100);
+    }
+    gl.pulse = Math.max(gl.pulse, 0.45);
+  }
+
+
+  /* ------------------------------------------------------------------ */
+  /* Orb stage: every person in a group as a rendered glass orb           */
+  /* (WebGL impostor spheres: thin-film colour, studio reflections, a key */
+  /* light that follows the pointer, glow halos), with HTML labels and    */
+  /* click / drag targets on top. Used by Lead Tiers (build order #253).  */
+  /* ------------------------------------------------------------------ */
+  const OS_VERT = `
+attribute vec2 aCorner; attribute vec2 aCenter; attribute float aRadius; attribute float aSeed; attribute float aHover; attribute float aFade;
+uniform vec2 uRes;
+varying vec2 vUv; varying float vSeed; varying float vHover; varying float vRad; varying float vFade;
+void main(){
+  float ext = 1.75;
+  vec2 pos = aCenter + aCorner * aRadius * ext;
+  vUv = aCorner * ext; vSeed = aSeed; vHover = aHover; vRad = aRadius; vFade = aFade;
+  vec2 clip = pos / uRes * 2.0 - 1.0; clip.y = -clip.y;
+  gl_Position = vec4(clip, 0.0, 1.0);
+}`;
+  const OS_FRAG = `
+precision highp float;
+varying vec2 vUv; varying float vSeed; varying float vHover; varying float vRad; varying float vFade;
+uniform float uTime; uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3; uniform vec2 uLight; uniform float uFocus;
+float ohash(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float onoise1(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(ohash(i), ohash(i + vec2(1.0, 0.0)), u.x), mix(ohash(i + vec2(0.0, 1.0)), ohash(i + vec2(1.0, 1.0)), u.x), u.y); }
+float onoise(vec2 p){ return 0.55 * onoise1(p) + 0.3 * onoise1(p * 2.1 + 3.7) + 0.15 * onoise1(p * 4.3 - 1.3); }
+void main(){
+  float r = length(vUv);
+  float aa = 1.6 / vRad;
+  float dim = mix(1.0, 0.62, uFocus * (1.0 - vHover));
+  vec3 col = vec3(0.0); float alpha = 0.0;
+  float breathe = 0.82 + 0.18 * sin(uTime * 1.3 + vSeed * 17.0);
+  if (r > 0.96) {
+    vec3 gc = mix(uC1, uC2, 0.5 + 0.5 * sin(vSeed * 9.0 + uTime * 0.5));
+    float g = exp(-(r - 1.0) * (3.4 - vHover * 1.4)) * smoothstep(1.75, 1.02, r);
+    float ga = g * (0.30 + 0.55 * vHover) * breathe * dim;
+    col = gc * ga; alpha = ga * 0.8;
+  }
+  float inside = 1.0 - smoothstep(1.0 - aa, 1.0 + aa * 0.5, r);
+  if (inside > 0.0) {
+    vec2 p = vUv / max(r, 1.0);
+    float z = sqrt(max(0.0, 1.0 - dot(p, p)));
+    vec3 n = normalize(vec3(p.x, -p.y, z));
+    float t = uTime * 0.22 + vSeed * 31.0;
+    float ndv = max(n.z, 0.0);
+    float fres = pow(1.0 - ndv, 2.3);
+    float ca = cos(t * 0.5), sa = sin(t * 0.5);
+    vec3 q = vec3(n.x * ca - n.z * sa, n.y, n.x * sa + n.z * ca);
+    float sw = sin(3.1 * q.x + 2.2 * sin(2.4 * q.y + t) + t * 0.6) * cos(2.7 * q.y - 1.9 * q.z + t * 0.45);
+    float sw2 = sin(5.6 * q.y + 2.0 * cos(3.3 * q.x - t * 0.7) + q.z * 3.0);
+    float m = 0.5 + 0.42 * sw + 0.18 * sw2;
+    float hs = fract(vSeed * 7.31);
+    vec3 a1 = mix(uC1, uC2, hs * 0.85);
+    vec3 a2 = mix(uC2, uC1, 0.25 + 0.5 * fract(vSeed * 3.7));
+    // looking into the glass: a slowly turning nebula with stars, with a
+    // little parallax (refraction) as the surface curves away
+    vec2 rp = p * 0.78 - n.xy * 0.22 + vec2(sin(t * 0.31), cos(t * 0.27)) * 0.07 + (uLight - vec2(-0.55, 0.62)) * 0.05;
+    float cs = cos(t * 0.18), sn = sin(t * 0.18);
+    vec2 rr = mat2(cs, -sn, sn, cs) * rp;
+    float big = smoothstep(26.0, 70.0, vRad);
+    float fq = mix(0.62, 1.0, big);
+    float neb = onoise(rr * 2.3 * fq + vec2(vSeed * 13.0, t * 0.12));
+    float neb2 = onoise(rr * 4.4 * fq - vec2(t * 0.17, vSeed * 7.0));
+    float core = exp(-dot(rp, rp) * 3.2);
+    vec3 inner = mix(a2 * mix(0.42, 0.24, big), a1, smoothstep(0.3, 0.78, neb)) * (mix(0.62, 0.42, big) + core * 0.95);
+    inner += uC3 * pow(smoothstep(0.52, 0.88, neb2), 2.0) * (0.35 + core * 0.6);
+    inner = mix(inner, a1 * 1.3, smoothstep(0.46, 0.5, abs(fract(m * 2.0 + t * 0.05) - 0.5)) * 0.18);
+    vec2 sg = rr * 8.0 + vSeed * 31.0;
+    vec2 sc = floor(sg); vec2 sf = fract(sg) - 0.5;
+    float sh = ohash(sc);
+    float star = step(0.82, sh) * smoothstep(0.11, 0.0, length(sf - (vec2(ohash(sc + 3.1), ohash(sc + 7.7)) - 0.5) * 0.6)) * (0.45 + 0.55 * sin(uTime * 2.6 + sh * 40.0));
+    inner += vec3(1.0) * star * 1.1 * (0.4 + core) * mix(0.4, 1.0, big);
+    vec3 c = inner * (mix(0.3, 0.16, big) + mix(0.7, 0.84, big) * pow(ndv, 0.62));
+    float crescent = smoothstep(0.35, 0.95, -n.y) * smoothstep(0.0, 0.6, ndv) * (1.0 - smoothstep(0.86, 0.99, r));
+    c += mix(uC3, vec3(1.0), 0.3) * crescent * 0.36;
+    float film = (1.0 - ndv) * 2.6 + m * 0.8 + uTime * 0.05 + vSeed * 3.0;
+    vec3 irid = 0.5 + 0.5 * cos(6.2831 * (film + vec3(0.0, 0.33, 0.67)));
+    c += irid * fres * 0.9;
+    c += mix(uC1, vec3(1.0), 0.5) * fres * 0.28;
+    vec3 rf = reflect(vec3(0.0, 0.0, -1.0), n);
+    vec3 L1 = normalize(vec3(uLight, 0.95));
+    float d1 = max(dot(rf, L1), 0.0);
+    c += vec3(1.0) * pow(d1, 140.0) * 2.4 + vec3(1.0) * pow(d1, 14.0) * 0.18;
+    vec2 hp = p - vec2(-0.36, 0.42) + (uLight - vec2(-0.55, 0.62)) * 0.12;
+    c += vec3(1.0) * smoothstep(0.2, 0.0, length(hp * vec2(1.0, 1.7))) * 0.55;
+    vec3 L2 = normalize(vec3(0.75, -0.55, 0.45));
+    c += uC3 * pow(max(dot(rf, L2), 0.0), 22.0) * 0.9;
+    float strip = smoothstep(0.035, 0.0, abs(rf.y - 0.55 + 0.1 * rf.x)) * smoothstep(-0.2, 0.6, rf.z);
+    c += vec3(1.0) * strip * 0.35;
+    c -= smoothstep(0.05, -0.15, rf.y) * 0.12;
+    c += mix(uC1, vec3(1.0), 0.45) * smoothstep(0.84, 0.99, r) * 0.32;
+    c *= (1.0 + vHover * 0.22) * dim;
+    col = mix(col, c, inside); alpha = mix(alpha, 1.0, inside);
+  }
+  gl_FragColor = vec4(col, alpha) * vFade;
+}`;
+
+  const OSG = { ready: false, failed: false, canvas: null, ctx: null, prog: null, u: {}, a: {}, buf: null };
+  function ensureOrbGL() {
+    if (OSG.failed) return null;
+    if (OSG.ready) return OSG;
+    const c = document.createElement('canvas');
+    c.className = 'os-gl';
+    c.setAttribute('aria-hidden', 'true');
+    let ctx = null;
+    try { ctx = c.getContext('webgl', { antialias: false, alpha: true, premultipliedAlpha: true, depth: false, stencil: false }); } catch (e) { ctx = null; }
+    if (!ctx) { OSG.failed = true; return null; }
+    const sh = (type, src) => {
+      const x = ctx.createShader(type); ctx.shaderSource(x, src); ctx.compileShader(x);
+      if (!ctx.getShaderParameter(x, ctx.COMPILE_STATUS)) { console.warn('URTO orb shader:', ctx.getShaderInfoLog(x)); return null; }
+      return x;
+    };
+    const vs = sh(ctx.VERTEX_SHADER, OS_VERT), fs = sh(ctx.FRAGMENT_SHADER, OS_FRAG);
+    if (!vs || !fs) { OSG.failed = true; return null; }
+    const p = ctx.createProgram();
+    ctx.attachShader(p, vs); ctx.attachShader(p, fs); ctx.linkProgram(p);
+    if (!ctx.getProgramParameter(p, ctx.LINK_STATUS)) { OSG.failed = true; return null; }
+    ctx.useProgram(p);
+    for (const n of ['uRes', 'uTime', 'uC1', 'uC2', 'uC3', 'uLight', 'uFocus']) OSG.u[n] = ctx.getUniformLocation(p, n);
+    for (const n of ['aCorner', 'aCenter', 'aRadius', 'aSeed', 'aHover', 'aFade']) OSG.a[n] = ctx.getAttribLocation(p, n);
+    OSG.buf = ctx.createBuffer();
+    ctx.bindBuffer(ctx.ARRAY_BUFFER, OSG.buf);
+    const st = 8 * 4;
+    const at = (name, size, off) => { const l = OSG.a[name]; if (l < 0) return; ctx.enableVertexAttribArray(l); ctx.vertexAttribPointer(l, size, ctx.FLOAT, false, st, off * 4); };
+    at('aCorner', 2, 0); at('aCenter', 2, 2); at('aRadius', 1, 4); at('aSeed', 1, 5); at('aHover', 1, 6); at('aFade', 1, 7);
+    ctx.enable(ctx.BLEND);
+    ctx.blendFunc(ctx.ONE, ctx.ONE_MINUS_SRC_ALPHA);
+    c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); OSG.failed = true; OSG.ready = false; }, false);
+    Object.assign(OSG, { ready: true, canvas: c, ctx, prog: p });
+    return OSG;
+  }
+
+  const CORNERS = [-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1];
+  let activeStage = null;
+
+  /**
+   * UrtoCosmos.orbStage(host, opts)
+   *   host: an element with a real size (position: relative). Everything is
+   *         built inside it; it scrolls vertically when there are too many.
+   *   opts.items: [{ id, label, initials, title }]
+   *   opts.colors: [c1, c2, c3] hex. opts.onOpen(id, el), opts.onDragStart(id, el, ev),
+   *   opts.onDragEnd(id, el). opts.flashId.
+   * Returns { freeze(bool), relayout(), destroy(), count }.
+   */
+  function orbStage(host, opts = {}) {
+    if (!host) return null;
+    const prevPos = new Map();
+    if (host.__orbStage) {
+      for (const it of host.__orbStage.items) if (it.x != null) prevPos.set(String(it.id), [it.x, it.y]);
+      host.__orbStage.destroy(true);
+    }
+    const G = ensureOrbGL();
+    host.classList.add('os-host');
+    host.classList.toggle('os-nogl', !G);
+    host.innerHTML = '';
+    const links = document.createElement('canvas');
+    links.className = 'os-links';
+    links.setAttribute('aria-hidden', 'true');
+    host.appendChild(links);
+    if (G) host.appendChild(G.canvas);
+    const scroll = document.createElement('div');
+    scroll.className = 'os-scroll';
+    const field = document.createElement('div');
+    field.className = 'os-field';
+    scroll.appendChild(field);
+    host.appendChild(scroll);
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'os-more hide';
+    more.addEventListener('click', (e) => { e.stopPropagation(); scroll.scrollBy({ top: host.clientHeight * 0.8, behavior: 'smooth' }); });
+    host.appendChild(more);
+
+    const cols = (opts.colors || ['#a78bfa', '#e879f9', '#ffffff']).map(c => hexToRgb(c).map(v => v / 255));
+    const S = {
+      host, scroll, field, links, G, items: [], frozen: false, calm: 1, born: performance.now(), raf: null, dead: false,
+      mx: 0.3, my: 0.25, tmx: 0.3, tmy: 0.25, focus: 0, lw: 0, lh: 0, data: null, flashId: opts.flashId != null ? String(opts.flashId) : null,
+    };
+    S.items = (opts.items || []).map((src, i) => {
+      const rnd = seeded('os' + src.id);
+      const el = document.createElement('div');
+      el.className = 'os-orb';
+      el.setAttribute('role', 'button');
+      el.tabIndex = 0;
+      el.draggable = !!opts.onDragStart;
+      el.dataset.id = src.id;
+      if (src.title) el.title = src.title;
+      el.innerHTML = `<span class="os-ball"><b>${esc(src.initials || initials(src.label))}</b></span><span class="os-label">${esc(src.label)}</span>`;
+      field.appendChild(el);
+      const it = {
+        id: String(src.id), el, ball: el.firstChild, seed: rnd(), hover: 0, hovered: false, flash: 0,
+        wx: (2 * Math.PI) / (14 + rnd() * 12), wy: (2 * Math.PI) / (17 + rnd() * 13), px: rnd() * 6.28, py: rnd() * 6.28,
+        jx: rnd() - 0.5, jy: rnd() - 0.5, rs: 0.95 + rnd() * 0.1, from: prevPos.get(String(src.id)) || null,
+      };
+      if (S.flashId === it.id) it.flash = 1;
+      el.addEventListener('pointerenter', () => { it.hovered = true; });
+      el.addEventListener('pointerleave', () => { it.hovered = false; });
+      el.addEventListener('focus', () => { it.hovered = true; });
+      el.addEventListener('blur', () => { it.hovered = false; });
+      el.addEventListener('click', (e) => { e.stopPropagation(); if (opts.onOpen) opts.onOpen(src.id, el); });
+      el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && opts.onOpen) { e.preventDefault(); e.stopPropagation(); opts.onOpen(src.id, el); } });
+      if (opts.onDragStart) {
+        el.addEventListener('dragstart', (e) => { it.hovered = true; el.classList.add('dragging'); opts.onDragStart(src.id, el, e); });
+        el.addEventListener('dragend', () => { it.hovered = false; el.classList.remove('dragging'); if (opts.onDragEnd) opts.onDragEnd(src.id, el); });
+      }
+      return it;
+    });
+
+    function layout() {
+      const W = host.clientWidth, H = host.clientHeight;
+      if (!W || !H) return false;
+      const N = Math.max(1, S.items.length);
+      const small = W < 640;
+      const padX = small ? 8 : 24, padY = small ? 14 : 20;
+      const usable = W - padX * 2, availH = H - padY * 2;
+      const minCell = small ? 86 : 78, maxCell = small ? 160 : 300;
+      // a name label under each orb takes two lines; the row height follows
+      const fontFor = (c) => (c < 92 ? 11.5 : c < 120 ? 12.8 : 14);
+      const rowFor = (c) => 2 * Math.min(c * 0.3, 92) + 10 + fontFor(c) * 2.5 + 8 + (small ? 10 : 12);
+      // the biggest orbs that still fit everyone on screen (or the smallest
+      // allowed, and the stage scrolls)
+      let cell = minCell;
+      for (let c = maxCell; c >= minCell; c -= 2) {
+        const colsN = Math.max(1, Math.floor(usable / c));
+        if (Math.ceil(N / colsN) * rowFor(c) <= availH) { cell = c; break; }
+      }
+      let colsN = Math.max(1, Math.min(N, Math.floor(usable / cell)));
+      cell = Math.min(maxCell, usable / colsN);
+      if (Math.ceil(N / colsN) * rowFor(cell) > availH && cell > minCell) {
+        cell = Math.max(minCell, cell);
+      }
+      const rowH = rowFor(cell);
+      const rows = Math.ceil(N / colsN);
+      const r = Math.min(cell * 0.3, 92);
+      const total = rows * rowH;
+      const top = Math.max(padY, (H - total) / 2);
+      S.cell = cell; S.r = r;
+      field.style.setProperty('--os-font', fontFor(cell) + 'px');
+      S.items.forEach((it, i) => {
+        const row = Math.floor(i / colsN), col = i % colsN;
+        const inRow = row === rows - 1 ? N - row * colsN : colsN;
+        const x0 = (W - inRow * cell) / 2;
+        const shift = rows > 1 && inRow === colsN && !small ? (row % 2 ? cell * 0.18 : -cell * 0.18) : 0;
+        it.hx = Math.max(cell / 2, Math.min(W - cell / 2, x0 + col * cell + cell / 2 + shift + it.jx * cell * 0.1));
+        it.hy = top + row * rowH + r + 6 + it.jy * 6;
+        it.r = r * it.rs;
+        it.w = Math.round(cell - 6);
+        it.el.style.width = it.w + 'px';
+        it.ball.style.width = it.ball.style.height = Math.round(it.r * 2) + 'px';
+        it.ball.style.fontSize = Math.max(11, Math.round(it.r * 0.5)) + 'px';
+      });
+      field.style.height = Math.ceil(Math.max(H, top + total + padY)) + 'px';
+      // two nearest neighbours each, for the light threads between orbs
+      const pts = S.items;
+      for (const a of pts) a.nb = [];
+      for (let i = 0; i < pts.length; i++) {
+        let best = [-1, -1], bd = [Infinity, Infinity];
+        for (let j = 0; j < pts.length; j++) {
+          if (i === j) continue;
+          const d = Math.hypot(pts[j].hx - pts[i].hx, pts[j].hy - pts[i].hy);
+          if (d < bd[0]) { bd = [d, bd[0]]; best = [j, best[0]]; } else if (d < bd[1]) { bd[1] = d; best[1] = j; }
+        }
+        pts[i].nb = best.filter(j => j > i);
+      }
+      sizeCanvases();
+      S.laid = true;
+      return true;
+    }
+
+    function sizeCanvases() {
+      const W = host.clientWidth, H = host.clientHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      S.dpr = Math.min(dpr, Math.sqrt(3200000 / Math.max(1, W * H)));
+      S.lw = W; S.lh = H;
+      for (const c of [links, G && G.canvas]) {
+        if (!c) continue;
+        c.width = Math.round(W * S.dpr); c.height = Math.round(H * S.dpr);
+        c.style.width = W + 'px'; c.style.height = H + 'px';
+      }
+    }
+
+    function frame(now) {
+      if (S.dead) return;
+      S.raf = requestAnimationFrame(frame);
+      if (document.hidden || !host.isConnected || host.offsetParent === null) return;
+      if (!S.laid || host.clientWidth !== S.lw || host.clientHeight !== S.lh) { if (!layout()) return; }
+      const t = now / 1000;
+      const dt = Math.min(0.05, (now - (S.last || now)) / 1000);
+      S.last = now;
+      S.calm += ((S.frozen ? 0 : 1) - S.calm) * Math.min(1, dt * 3);
+      S.mx += (S.tmx - S.mx) * Math.min(1, dt * 4); S.my += (S.tmy - S.my) * Math.min(1, dt * 4);
+      const st = scroll.scrollTop;
+      const H = host.clientHeight;
+      const since = (now - S.born) / 1000;
+      let anyHover = 0;
+      const cx = host.clientWidth / 2, cy = H / 2 + st;
+      const amp = (S.cell || 100) * 0.07;
+      for (const it of S.items) {
+        it.hover += ((it.hovered ? 1 : 0) - it.hover) * Math.min(1, dt * 9);
+        if (it.hover > anyHover) anyHover = it.hover;
+        if (it.flash > 0) it.flash = Math.max(0, it.flash - dt * 0.6);
+        const a = S.calm * (1 - it.hover) * (reduced() ? 0 : 1);
+        const dx = (Math.sin(t * it.wx + it.px) + 0.35 * Math.sin(t * it.wx * 0.41 + it.py)) * amp * a;
+        const dy = Math.sin(t * it.wy + it.py) * amp * a;
+        // entrance: thrown out from the centre (or glide from the last place)
+        const dist = Math.hypot(it.hx - cx, it.hy - cy);
+        const k = reduced() ? 1 : easeOutBack(Math.min(1, Math.max(0, (since - (it.from ? 0 : 0.08 + dist * 0.0009)) / (it.from ? 0.6 : 0.95))));
+        const sx = it.from ? it.from[0] : cx, sy = it.from ? it.from[1] : cy;
+        it.x = sx + (it.hx + dx - sx) * Math.min(1, k);
+        it.y = sy + (it.hy + dy - sy) * Math.min(1, k);
+        it.scale = it.from ? 1 : Math.max(0.01, k);
+        it.el.style.transform = `translate3d(${(it.x - (it.w || 100) / 2).toFixed(1)}px, ${(it.y - it.r - 4).toFixed(1)}px, 0) scale(${(it.scale * (1 + it.hover * 0.14)).toFixed(3)})`;
+        it.el.style.opacity = String(Math.min(1, it.scale * 1.4));
+      }
+      S.focus += ((anyHover > 0.5 ? 1 : 0) - S.focus) * Math.min(1, dt * 6);
+      if (!S.nextMore || now > S.nextMore) {
+        S.nextMore = now + 250;
+        let below = 0;
+        for (const it of S.items) if (it.hy + it.r + 40 > st + H) below++;
+        const scrollable = scroll.scrollHeight > H + 4;
+        host.classList.toggle('os-scrollable', scrollable && below > 0);
+        more.classList.toggle('hide', !below || !scrollable);
+        if (below) more.textContent = `↓ ${below} more — scroll`;
+      }
+      drawLinks(st, H);
+      if (G && G.ready) drawOrbs(t, st, H);
+    }
+
+    function drawLinks(st, H) {
+      const ctx = links.getContext('2d');
+      const d = S.dpr || 1;
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+      ctx.clearRect(0, 0, S.lw, S.lh);
+      const [r, g, b] = cols[0].map(v => Math.round(v * 255));
+      ctx.lineWidth = 1;
+      for (const a of S.items) {
+        if (a.y - st < -80 || a.y - st > H + 80) continue;
+        for (const j of a.nb || []) {
+          const o = S.items[j];
+          if (!o) continue;
+          const al = 0.2 * Math.min(a.scale, o.scale) * (1 - S.focus * 0.6);
+          const grd = ctx.createLinearGradient(a.x, a.y - st, o.x, o.y - st);
+          grd.addColorStop(0, `rgba(${r},${g},${b},${al.toFixed(3)})`);
+          grd.addColorStop(0.5, `rgba(255,255,255,${(al * 1.1).toFixed(3)})`);
+          grd.addColorStop(1, `rgba(${r},${g},${b},${al.toFixed(3)})`);
+          ctx.strokeStyle = grd;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y - st); ctx.lineTo(o.x, o.y - st); ctx.stroke();
+        }
+      }
+    }
+
+    function drawOrbs(t, st, H) {
+      const c = G.ctx, d = S.dpr || 1;
+      if (G.canvas.parentNode !== host) host.insertBefore(G.canvas, scroll);
+      if (G.canvas.width !== Math.round(S.lw * d)) sizeCanvases();
+      c.viewport(0, 0, G.canvas.width, G.canvas.height);
+      c.clearColor(0, 0, 0, 0);
+      c.clear(c.COLOR_BUFFER_BIT);
+      const list = S.items.filter(it => it.y - st > -it.r * 2 && it.y - st < H + it.r * 2).sort((a, b) => a.hover - b.hover);
+      const need = list.length * 6 * 8;
+      if (!S.data || S.data.length < need) S.data = new Float32Array(Math.max(need, 480));
+      const D = S.data;
+      let o = 0;
+      for (const it of list) {
+        const rad = it.r * it.scale * (1 + it.hover * 0.14) * d;
+        const fade = (it.el.classList.contains('dragging') ? 0.3 : 1) * Math.min(1, it.scale * 1.4);
+        const hov = Math.max(it.hover, it.flash);
+        for (let k = 0; k < 6; k++) {
+          D[o++] = CORNERS[k * 2]; D[o++] = CORNERS[k * 2 + 1];
+          D[o++] = it.x * d; D[o++] = (it.y - st) * d;
+          D[o++] = rad; D[o++] = it.seed; D[o++] = hov; D[o++] = fade;
+        }
+      }
+      c.useProgram(G.prog);
+      c.bindBuffer(c.ARRAY_BUFFER, G.buf);
+      c.bufferData(c.ARRAY_BUFFER, D.subarray(0, o), c.DYNAMIC_DRAW);
+      c.uniform2f(G.u.uRes, G.canvas.width, G.canvas.height);
+      c.uniform1f(G.u.uTime, t);
+      c.uniform3fv(G.u.uC1, cols[0]); c.uniform3fv(G.u.uC2, cols[1] || cols[0]); c.uniform3fv(G.u.uC3, cols[2] || cols[0]);
+      c.uniform2f(G.u.uLight, -0.55 + (S.mx - 0.5) * 1.3, 0.62 + (0.5 - S.my) * 1.0);
+      c.uniform1f(G.u.uFocus, S.focus);
+      if (o) c.drawArrays(c.TRIANGLES, 0, o / 8);
+    }
+
+    const onMove = (e) => {
+      const r = host.getBoundingClientRect();
+      S.tmx = (e.clientX - r.left) / Math.max(1, r.width);
+      S.tmy = (e.clientY - r.top) / Math.max(1, r.height);
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+
+    S.destroy = (keepHost) => {
+      S.dead = true;
+      if (S.raf) cancelAnimationFrame(S.raf);
+      window.removeEventListener('pointermove', onMove);
+      if (activeStage === S) activeStage = null;
+      if (!keepHost) {
+        if (G && G.canvas.parentNode === host) host.removeChild(G.canvas);
+        host.classList.remove('os-host', 'os-nogl');
+      }
+      host.__orbStage = null;
+    };
+    host.__orbStage = S;
+    activeStage = S;
+    layout();
+    S.raf = requestAnimationFrame(frame);
+    return {
+      items: S.items, count: S.items.length,
+      freeze(on) { S.frozen = !!on; },
+      relayout() { S.laid = false; },
+      destroy() { S.destroy(false); },
+      el(id) { const it = S.items.find(x => x.id === String(id)); return it ? it.el : null; },
+    };
+  }
+
+  function pauseBackground(on) {
+    gl.paused = !!on;
+    glSync();
   }
 
   function initials(name) {
@@ -741,26 +1375,21 @@
     return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
   }
 
-  function decorateBrand() {
-    const svg = document.querySelector('.brand > svg');
-    if (!svg || svg.parentElement.classList.contains('brand-orbit')) return;
-    const wrap = document.createElement('span');
-    wrap.className = 'brand-orbit';
-    svg.replaceWith(wrap);
-    wrap.appendChild(svg);
-    wrap.insertAdjacentHTML('beforeend', '<span class="co-ring" aria-hidden="true"></span><span class="co-orbit" aria-hidden="true"><span class="co-ox"><span class="co-oy"><span class="co-sat"></span></span></span></span>');
-  }
-
   function init() {
+    decorateTopbar();
     decorateNav();
-    decorateBrand();
-    bgSetup();
+    decorateSections();
+    glSetup();
     const active = document.querySelector('.tab-btn.active');
-    setSection((active && active.dataset.cosmoKey) || 'crm', { silent: true });
+    const key = (active && active.dataset.cosmoKey) || 'crm';
+    if (key === 'home') { currentKey = 'crm'; applyPalette('home'); moveGlider(true); }
+    else setSection(key, { silent: true });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => moveGlider(true));
   }
 
+  applyPalette('crm');
   window.UrtoCosmos = {
-    COLORS: SECTION_COLORS, float, setSection, countUp, pulse, initials, reduced,
+    COLORS: SECTION_COLORS, PALETTES, float, orbStage, pauseBackground, setSection, countUp, pulse, initials, reduced, stats,
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
