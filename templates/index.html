@@ -2396,6 +2396,7 @@
      current section's --sec-now/--sec-now2/--sec-now3 and --acc-rgb (which
      the older rules above use in place of the old gold). */
   @font-face { font-family: "Inter Tight"; src: url('/static/vendor/fonts/inter-tight.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: "Inter Tight"; src: url('/static/vendor/fonts/inter-tight-italic.woff2') format('woff2'); font-weight: 100 900; font-style: italic; font-display: swap; }
   @font-face { font-family: "Inter"; src: url('/static/vendor/fonts/inter.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
   @font-face { font-family: "Instrument Serif"; src: url('/static/vendor/fonts/instrument-serif.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
   @font-face { font-family: "Instrument Serif"; src: url('/static/vendor/fonts/instrument-serif-italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
@@ -3296,13 +3297,12 @@
   .hx-marquee .mw.fill { -webkit-text-stroke: 0; background: linear-gradient(90deg, var(--c), var(--c2)); -webkit-background-clip: text; background-clip: text; opacity: .5; }
   .hx-marquee .mw.serif { font-family: var(--serif); font-style: italic; font-weight: 400; text-transform: none; letter-spacing: -.02em; -webkit-text-stroke: 0; color: rgba(255,255,255,.42); padding-right: .45em; }
   .hx-marquee .mx { color: var(--c); font-size: 1.1rem; padding: 0 .4em; opacity: .75; }
-  /* the slogan: metallic gold and fully opaque, so it stands out from the dimmed section words */
+  /* the slogan: fully opaque gold, so it stands out from the dimmed section words */
   .hx-marquee .mw.slogan {
-    font-weight: 800; text-transform: none; letter-spacing: -.035em;
-    -webkit-text-stroke: 0; padding: 0 .4em; color: transparent;
-    background: linear-gradient(180deg, #fff0a0 0%, #ffd23a 26%, #f0b000 48%, #b87d00 70%, #ffcc2e 100%);
+    font-style: italic; -webkit-text-stroke: 0; padding: 0 .45em 0 .35em; color: transparent;   /* same capitals as the section words, italic, in polished gold */
+    background: linear-gradient(180deg, #fff7dc 0%, #f8dc86 16%, #d6a338 33%, #fbe9ad 45%, #c48a22 57%, #e9bc55 70%, #8a5c12 86%, #d8a845 100%);
     -webkit-background-clip: text; background-clip: text;
-    filter: drop-shadow(0 0 12px rgba(255,186,20,.5));
+    filter: drop-shadow(0 1px 0 #9a6a16) drop-shadow(0 1.5px 0 #6e4a0c) drop-shadow(0 3px 6px rgba(0,0,0,.55));
   }
   .hx-foot {
     position: absolute; left: var(--hx-pad); right: var(--hx-pad); bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 16px;
