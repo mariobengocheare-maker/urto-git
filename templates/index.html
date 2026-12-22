@@ -3321,7 +3321,13 @@
   .hx.hx-in .hx-stat { animation: luxFadeUp .9s cubic-bezier(.16,1,.3,1) backwards; animation-delay: calc(.9s + var(--i) * 90ms); }
   .hx.hx-in .hx-index-head { animation: hxFade .8s ease .55s backwards; }
   .hx.hx-in .hx-ix { animation: hxSlide .8s cubic-bezier(.16,1,.3,1) backwards; animation-delay: calc(.6s + var(--i) * 55ms); }
-  .hx.hx-in .hx-marquee, .hx.hx-in .hx-foot { animation: hxFade 1.4s ease 1.1s backwards; }
+  .hx.hx-in .hx-foot { animation: hxFade 1.4s ease 1.1s backwards; }
+  /* the band comes in ~3/4 s after Home opens with the slogan sitting still at
+     the front, so it can be read, then starts moving (build order #261) */
+  .hx.hx-in .hx-marquee { animation: hxFade .7s ease .75s backwards; }
+  @keyframes hxMqIn { to { transform: translate3d(-50%, 0, 0); } }
+  .hx.hx-in .hx-mq-track { animation: hxMqIn 170s linear 3.4s infinite; }
+  .hx-mq-lead { flex: 0 0 auto; width: 9vw; }
 
   @media (max-height: 820px) {
     .hx-marquee { height: 48px; }

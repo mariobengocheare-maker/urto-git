@@ -457,7 +457,7 @@ def _map_geocode_watcher():
             r = crm.geocode_pending(time_budget=40, max_items=60)
             if r.get("rate_limited"):
                 delay = max(30, min(int(r.get("retry_after") or 60), 300))
-            elif r.get("remaining"):
+            elif r.get("remaining") or r.get("rechecked"):
                 delay = 5
         except Exception as e:
             print(f"[map] background geocode pass failed: {e}")

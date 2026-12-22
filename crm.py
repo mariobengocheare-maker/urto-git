@@ -2861,6 +2861,21 @@ def init_db():
         except Exception:
             pass
         conn.execute("INSERT INTO app_settings (key, value) VALUES ('geo_grid_recheck_v1', '1')")
+    # Where each pin came from (build order #262): 'county' = the county's own
+    # parcel records, 'manual' = placed by hand, anything else = a free
+    # geocoder. NULL = placed before this existed; those are re-checked
+    # against the county records in the background (geocode_pending()).
+    for table in ("clients", "transactions", "commission_entries"):
+        cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if "geo_source" not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN geo_source TEXT")
+            conn.execute(f"UPDATE {table} SET geo_source = 'manual' WHERE geo_status = 'manual'")
+    # One-time (build order #262): every address the free geocoders couldn't
+    # find is looked up again, county records first.
+    if not conn.execute("SELECT 1 FROM app_settings WHERE key = 'geo_failed_retry_v3'").fetchone():
+        for table in ("clients", "transactions", "commission_entries"):
+            conn.execute(f"UPDATE {table} SET geo_address = NULL WHERE geo_status = 'failed'")
+        conn.execute("INSERT INTO app_settings (key, value) VALUES ('geo_failed_retry_v3', '1')")
     conn.commit()
     _seed_document_types(conn)
     conn.close()
@@ -7825,7 +7840,7 @@ def geocode_pending(time_budget: float = 8.0, max_items: int = 40) -> dict:
     Every provider asking to slow down ends the batch with rate_limited."""
     if not _geocode_lock.acquire(blocking=False):
         return {"busy": True, "processed": 0, "remaining": None}
-    processed = failed = deferred = 0
+    processed = failed = deferred = rechecked = 0
     error = None
     rate_limited = False
     retry_after = None
@@ -7841,7 +7856,7 @@ def geocode_pending(time_budget: float = 8.0, max_items: int = 40) -> dict:
             if (processed or deferred) and time.time() - start > time_budget:
                 break
             if map_geo.names_other_state(addr):
-                conn.execute(f"UPDATE {table} SET lat=NULL, lng=NULL, geo_address=?, geo_status='out_of_market', geo_city='', geo_zip='' WHERE id=?",
+                conn.execute(f"UPDATE {table} SET lat=NULL, lng=NULL, geo_address=?, geo_status='out_of_market', geo_city='', geo_zip='', geo_source=NULL WHERE id=?",
                              (addr, row_id))
                 conn.commit()
                 processed += 1
@@ -7856,10 +7871,10 @@ def geocode_pending(time_budget: float = 8.0, max_items: int = 40) -> dict:
                 error = str(e)
                 continue
             if hit:
-                conn.execute(f"UPDATE {table} SET lat=?, lng=?, geo_address=?, geo_status='ok', geo_city=?, geo_zip=? WHERE id=?",
-                             (hit[0], hit[1], addr, hit[2], hit[3], row_id))
+                conn.execute(f"UPDATE {table} SET lat=?, lng=?, geo_address=?, geo_status='ok', geo_city=?, geo_zip=?, geo_source=? WHERE id=?",
+                             (hit[0], hit[1], addr, hit[2], hit[3], (hit[4] if len(hit) > 4 else "geocoder"), row_id))
             else:
-                conn.execute(f"UPDATE {table} SET lat=NULL, lng=NULL, geo_address=?, geo_status='failed', geo_city='', geo_zip='' WHERE id=?",
+                conn.execute(f"UPDATE {table} SET lat=NULL, lng=NULL, geo_address=?, geo_status='failed', geo_city='', geo_zip='', geo_source=NULL WHERE id=?",
                              (addr, row_id))
                 failed += 1
             conn.commit()
@@ -7882,13 +7897,39 @@ def geocode_pending(time_budget: float = 8.0, max_items: int = 40) -> dict:
                 conn.execute("UPDATE clients SET geo_city=?, geo_zip=? WHERE id=?",
                              ((hit[2] if hit else ""), (hit[3] if hit else ""), r["id"]))
                 conn.commit()
+        # Pins placed by the free geocoders before build order #262 are
+        # re-checked against the county records once nothing else is
+        # waiting: the county's answer (the middle of the actual lot) moves
+        # the pin; when the county records don't have the address, the pin
+        # stays where it is. Hand-placed pins are never touched.
+        if not rate_limited and not deferred and time.time() - start < time_budget:
+            recheck = []
+            for table, col, where, _ in _GEO_TARGETS:
+                recheck += [(table, r["id"], r["addr"]) for r in conn.execute(
+                    f"SELECT id, {col} AS addr FROM {table} WHERE geo_status = 'ok' AND geo_source IS NULL "
+                    f"AND geo_address = {col} AND ({where}) ORDER BY id LIMIT ?", (max_items,)).fetchall()]
+            for table, row_id, addr in recheck[:max_items]:
+                if time.time() - start > time_budget:
+                    break
+                try:
+                    hit = map_geo.county_locate(addr)
+                except RuntimeError:
+                    break
+                if hit:
+                    conn.execute(f"UPDATE {table} SET lat=?, lng=?, geo_city=?, geo_zip=?, geo_source='county' WHERE id=?",
+                                 (hit[0], hit[1], hit[2], hit[3], row_id))
+                    rechecked += 1
+                else:
+                    conn.execute(f"UPDATE {table} SET geo_source='geocoder' WHERE id=?", (row_id,))
+                conn.commit()
         remaining = _pending_geocode_count(conn)
         conn.close()
     finally:
         _geocode_lock.release()
-    if processed:
+    if processed or rechecked:
         on_data_changed("map pins placed")
     return {"processed": processed, "failed": failed, "deferred": deferred, "remaining": remaining,
+            "rechecked": rechecked,
             "rate_limited": rate_limited, "retry_after": retry_after,
             "error": error if (rate_limited or (deferred and not processed)) else None,
             "provider": map_geo.provider_name()}
@@ -7907,7 +7948,7 @@ def place_on_map_manually(kind, row_id, lat, lng) -> bool:
     table, col = _GEO_TABLE_BY_KIND[kind]
     conn = get_conn()
     cur = conn.execute(
-        f"UPDATE {table} SET lat=?, lng=?, geo_address={col}, geo_status='manual', geo_city='', geo_zip='' WHERE id=?",
+        f"UPDATE {table} SET lat=?, lng=?, geo_address={col}, geo_status='manual', geo_city='', geo_zip='', geo_source='manual' WHERE id=?",
         (lat, lng, row_id),
     )
     conn.commit()

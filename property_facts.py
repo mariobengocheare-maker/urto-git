@@ -428,14 +428,14 @@ def _zip_same(a, b):
     return {a, b} <= {"33036", "33070"}
 
 
-def lookup_monroe(address: str, zip_code: str = "") -> dict:
-    a = split_address(address, zip_code)
+def _monroe_matches(a: dict):
+    """(house, words, [(unit, row), ...]) for a split_address() result, from
+    the bundled Keys file -- same house number, every street-name word, and
+    a matching zip when one was given."""
     house, words = _street_key(a["street"])
     if not house:
-        return {"found": False, "reason": "No street address to look up."}
+        return house, words, []
     idx = _load_monroe()
-    if not idx:
-        return {"found": False, "reason": "The Keys property file isn't installed."}
     want = [w for w in words if w not in ("APT", "UNIT", "STE")]
     wset = set(want)
     name_words = [w for w in want if not w.isdigit() and len(w) > 2 and w not in _STREET_TYPES]
@@ -450,6 +450,47 @@ def lookup_monroe(address: str, zip_code: str = "") -> dict:
             continue
         cand_unit = "".join(w for w in cand_words if w not in wset and w not in ("UNIT", "APT", "STE"))
         matches.append((cand_unit, r))
+    return house, words, matches
+
+
+def locate_monroe(address: str, zip_code: str = ""):
+    """(lat, lng, city, zip) of a Keys address, from the parcel map points
+    bundled in monroe_parcels.csv.gz (Florida DOR 2026 parcel map), or None
+    when the address isn't in the file or matches places in different towns
+    that the address doesn't tell apart (build order #262). No network."""
+    a = split_address(address, zip_code)
+    house, _words, matches = _monroe_matches(a)
+    matches = [(u, r) for u, r in matches if (r.get("lat") or "").strip() and (r.get("lng") or "").strip()]
+    if not house or not matches:
+        return None
+    if a["unit"]:
+        nu = _norm_unit(a["unit"])
+        same_unit = [(u, r) for u, r in matches if _norm_unit(u) == nu]
+        matches = same_unit or matches          # a unit not on file: the building is still right
+    else:
+        plain = [(u, r) for u, r in matches if not u]
+        matches = plain or matches              # "17 Pumpkin Key" is not "17 Pumpkin Cay Rd A"
+    if len(matches) > 1 and a["city"]:
+        want = re.sub(r"[^A-Z ]", "", a["city"].upper()).strip()
+        in_town = [(u, r) for u, r in matches if want and (want in r["city"].upper() or r["city"].upper() in want)]
+        matches = in_town or matches
+    pts = [(float(r["lat"]), float(r["lng"])) for _, r in matches]
+    # several rows (condo units, or one lot listed twice) are fine when they are
+    # the same place; rows in different towns the address can't tell apart are not.
+    if max(abs(p[0] - pts[0][0]) + abs(p[1] - pts[0][1]) for p in pts) > 0.004:
+        return None
+    plain = [r for u, r in matches if not u]
+    r = plain[0] if plain else matches[0][1]
+    return float(r["lat"]), float(r["lng"]), (r.get("city") or "").title(), (r.get("zip") or "")[:5]
+
+
+def lookup_monroe(address: str, zip_code: str = "") -> dict:
+    a = split_address(address, zip_code)
+    if not _street_key(a["street"])[0]:
+        return {"found": False, "reason": "No street address to look up."}
+    if not _load_monroe():
+        return {"found": False, "reason": "The Keys property file isn't installed."}
+    house, words, matches = _monroe_matches(a)
     if not matches:
         return {"found": False, "reason": "That address isn't on the Monroe County tax roll file."}
     best = None

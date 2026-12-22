@@ -701,8 +701,10 @@ function buildDom() {
 
   const mq = $('hxMarquee');
   if (mq) {
-    // Mario's slogan leads every pass of the band, in metallic gold (build order #261).
-    let html = `<span class="mw slogan">${esc(SLOGAN)}</span><span class="mx" style="--c:#d4af37">✦</span>`;
+    // Mario's slogan leads every pass of the band, in thin gold (build order #261).
+    // The spacer in front keeps it clear of the band's faded left edge, so it
+    // is fully readable while the band holds still on opening.
+    let html = `<span class="hx-mq-lead"></span><span class="mw slogan">${esc(SLOGAN)}</span><span class="mx" style="--c:#d4af37">✦</span>`;
     SECTIONS.forEach((s, i) => {
       const pal = palette(s.key);
       const cls = i % 3 === 0 ? 'mw fill' : (i % 3 === 1 ? 'mw' : 'mw serif');

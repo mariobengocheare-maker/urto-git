@@ -1,7 +1,17 @@
 """
 Address -> map coordinates for URTO's Map tab (build orders #173/#174).
 
-Three free geocoders, tried in order for every address:
+County records come first (build order #262):
+  0. The Keys: the parcel map points bundled in monroe_parcels.csv.gz
+     (Florida DOR 2026 parcel map, no network). Miami-Dade: the county
+     Property Appraiser's own address search (folio) -> the county's parcel
+     map (the lot's outline; the pin goes in the middle of the lot) -> the
+     county's zip-code layer; the county's own address locator when the
+     Property Appraiser has no parcel for it. These know every real house,
+     unlike the free geocoders below, which often only know the street.
+
+Then three free geocoders, tried in order (Broward, and anything the county
+records don't have):
   1. OpenRouteService -- only when ORS_API_KEY is set (Mario's ShowingDay
      key). Free plan caps geocoding per minute/day.
   2. US Census Bureau geocoder -- free, no key, no account, built for US
@@ -30,6 +40,8 @@ import time
 
 import requests
 
+import property_facts
+
 # lat_min, lat_max, lng_min, lng_max -- Key West (~-81.8) up through
 # northern Broward (~26.35), Atlantic coast (~-80.0).
 MARKET_BOUNDS = (24.40, 26.45, -82.10, -79.90)
@@ -38,10 +50,15 @@ ORS_GEOCODE_URL = "https://api.openrouteservice.org/geocode/search"
 CENSUS_GEOCODE_URL = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 USER_AGENT = "URTO-CRM/1.0 (solo-realtor CRM; low-volume address placement)"
+PA_SERVICE_URL = property_facts.PA_SERVICE_URL
+MD_GIS_URL = "https://gisfs.miamidade.gov/mdarcgis/rest/services/MD_PA_PropertySearch/MapServer"
+MD_LOCATOR_URL = ("https://giswspro.miamidade.gov/arcgis/rest/services/MDC_Locators/"
+                  "MDC_OnPremise/GeocodeServer/findAddressCandidates")
+BROWSER_UA = property_facts._HEADERS["User-Agent"]
 
 # Seconds between calls to the same provider (polite pacing), and how long a
 # provider sits out after it rate-limits/errors.
-_MIN_INTERVAL = {"ors": 0.8, "census": 0.4, "nominatim": 1.1}
+_MIN_INTERVAL = {"county": 0.12, "ors": 0.8, "census": 0.4, "nominatim": 1.1}
 _COOLDOWN_RATE_LIMITED = 90
 _COOLDOWN_ERROR = 45
 
@@ -77,7 +94,7 @@ def _ors_key() -> str:
 
 
 def provider_name() -> str:
-    names = (["OpenRouteService"] if _ors_key() else []) + ["US Census", "OpenStreetMap"]
+    names = ["County records"] + (["OpenRouteService"] if _ors_key() else []) + ["US Census", "OpenStreetMap"]
     return " / ".join(names)
 
 
@@ -240,6 +257,191 @@ def _has_house_number(text: str) -> bool:
     return bool(re.match(r"^\s*\d+[a-z]?\s+\D", text or ""))
 
 
+# ---- County records (build order #262) -------------------------------------
+_NA = object()      # "this provider doesn't cover this address" -- not a no-match
+
+
+def _ring_area_centroid(pts):
+    a = cx = cy = 0.0
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+        c = x0 * y1 - x1 * y0
+        a += c
+        cx += (x0 + x1) * c
+        cy += (y0 + y1) * c
+    if abs(a) < 1e-14:
+        xs, ys = zip(*pts)
+        return 0.0, sum(xs) / len(xs), sum(ys) / len(ys)
+    return a / 2, cx / (3 * a), cy / (3 * a)
+
+
+def _inside(x, y, pts):
+    ins = False
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+        if (y0 > y) != (y1 > y) and x < (x1 - x0) * (y - y0) / (y1 - y0) + x0:
+            ins = not ins
+    return ins
+
+
+def lot_point(rings):
+    """(lng, lat) in the middle of a lot outline: the centre of its biggest
+    piece, or -- for an L- or U-shaped lot whose centre falls outside it --
+    the middle of its widest inside span."""
+    clean = []
+    for r in rings or []:
+        pts = [(float(p[0]), float(p[1])) for p in r]
+        if len(pts) > 3 and pts[0] == pts[-1]:
+            pts = pts[:-1]                      # ArcGIS repeats the first corner at the end
+        if len(pts) >= 3:
+            clean.append(pts)
+    rings = clean
+    if not rings:
+        return None
+    best = max(rings, key=lambda r: abs(_ring_area_centroid(r)[0]))
+    _, x, y = _ring_area_centroid(best)
+    if _inside(x, y, best):
+        return x, y
+    ys = [p[1] for p in best]
+    y0, y1 = min(ys), max(ys)
+    span = None
+    for k in range(1, 20):
+        yy = y0 + (y1 - y0) * k / 20
+        xs = sorted(ax + (yy - ay) * (bx - ax) / (by - ay)
+                    for (ax, ay), (bx, by) in zip(best, best[1:] + best[:1]) if (ay > yy) != (by > yy))
+        for i in range(0, len(xs) - 1, 2):
+            if span is None or xs[i + 1] - xs[i] > span[0]:
+                span = (xs[i + 1] - xs[i], (xs[i] + xs[i + 1]) / 2, yy)
+    return (span[1], span[2]) if span else (x, y)
+
+
+def _county_get(url, params):
+    return _get("county", url, params=params, headers={"User-Agent": BROWSER_UA})
+
+
+def _md_parcel_point(folio):
+    """(lat, lng) in the middle of the folio's lot on the county parcel map.
+    A condo unit has no lot of its own, so its building's lot is used."""
+    q = {"outFields": "FOLIO", "returnGeometry": "true", "outSR": "4326", "f": "json"}
+    data = _county_get(f"{MD_GIS_URL}/1/query", {**q, "where": f"FOLIO='{folio}'"})
+    feats = data.get("features") or []
+    if not feats and len(folio) == 13:
+        data = _county_get(f"{MD_GIS_URL}/1/query", {**q, "where": f"FOLIO LIKE '{folio[:9]}%' AND CONDOFLG='C'"})
+        feats = data.get("features") or []
+    for f in feats:
+        pt = lot_point((f.get("geometry") or {}).get("rings"))
+        if pt and in_market(pt[1], pt[0]):
+            return pt[1], pt[0]
+    return None
+
+
+def _md_zip_at(lat, lng):
+    data = _county_get(f"{MD_GIS_URL}/3/query", {
+        "geometry": f"{lng},{lat}", "geometryType": "esriGeometryPoint", "inSR": "4326",
+        "spatialRel": "esriSpatialRelIntersects", "outFields": "ZIPCODE", "returnGeometry": "false", "f": "json"})
+    for f in data.get("features") or []:
+        z = str((f.get("attributes") or {}).get("ZIPCODE") or "")[:5]
+        if z.isdigit():
+            return z
+    return ""
+
+
+def _md_city(municipality):
+    m = (municipality or "").strip()
+    return "" if not m or m.upper().startswith("UNINCORPORATED") else m.title()
+
+
+def _md_locator(text, house):
+    """The county's own address locator -- for an address the Property
+    Appraiser has no parcel for (new construction, a bare street it can't
+    standardize). Only a confident match on the same house number counts."""
+    data = _county_get(MD_LOCATOR_URL, {"SingleLine": text, "outFields": "Addr_type,City,Postal",
+                                        "outSR": "4326", "maxLocations": 5, "f": "json"})
+    for c in data.get("candidates") or []:
+        attrs = c.get("attributes") or {}
+        loc = c.get("location") or {}
+        if (c.get("score") or 0) < 92 or attrs.get("Addr_type") not in ("PointAddress", "StreetAddress", "Subaddress"):
+            continue
+        if property_facts._house_no(c.get("address") or "") != house or "x" not in loc:
+            continue
+        lat, lng = float(loc["y"]), float(loc["x"])
+        if in_market(lat, lng):
+            return lat, lng, _md_city(attrs.get("City")), str(attrs.get("Postal") or "")[:5]
+    return None
+
+
+def _not_miami_dade(text, zip5):
+    low = (text or "").lower()
+    if any(c in low for c in _BROWARD_CITIES):
+        return True
+    return bool(zip5) and not any(lo <= int(zip5) <= hi for lo, hi in _MD_ZIP_RANGES)
+
+
+def _locate_miami_dade(text, a):
+    house = property_facts._house_no(a["street"])
+    q = {"clientAppName": "PropertySearch", "Operation": "GetAddress", "myAddress": a["street"],
+         "myUnit": a["unit"], "from": 1, "to": 60}
+    cands = _county_get(PA_SERVICE_URL, q).get("MinimumPropertyInfos") or []
+    if not cands and a["unit"]:
+        cands = _county_get(PA_SERVICE_URL, {**q, "myUnit": ""}).get("MinimumPropertyInfos") or []
+    cands = [c for c in cands if property_facts._house_no(c.get("SiteAddress") or "") == house]
+    # One entry per place (a condo's units share one site address).
+    sites = {}
+    for c in cands:
+        key = (re.sub(r"\s+", " ", (c.get("SiteAddress") or "").upper()).strip(), (c.get("Municipality") or "").upper())
+        sites.setdefault(key, []).append(c)
+    found = []
+    for (_site, _muni), group in list(sites.items())[:4]:
+        pick = group[0]
+        if a["unit"]:
+            nu = property_facts._norm_unit(a["unit"])
+            pick = next((c for c in group if property_facts._norm_unit(c.get("SiteUnit")) == nu), pick)
+        folio = re.sub(r"\D", "", pick.get("Strap") or "")
+        pt = _md_parcel_point(folio) if folio else None
+        if pt:
+            found.append((pt, pick.get("Municipality")))
+    if a["zip"] and len(found) > 1:
+        zipped = [(pt, m) for pt, m in found if _md_zip_at(*pt) == a["zip"]]
+        found = zipped or found
+    if found and max(abs(p[0] - found[0][0][0]) + abs(p[1] - found[0][0][1]) for p, _ in found) <= 0.004:
+        (lat, lng), muni = found[0]
+        return lat, lng, _md_city(muni), _md_zip_at(lat, lng)
+    # No parcel for it, or the same street address in two different places
+    # that the address doesn't tell apart: ask the county's address locator.
+    return _md_locator(text, house)
+
+
+def _geocode_county(text):
+    """County records first (build order #262). Returns _NA when the address
+    isn't one the county records cover (Broward, no house number)."""
+    a = property_facts.split_address(text)
+    if not property_facts._house_no(a["street"]):
+        return _NA
+    if property_facts.is_keys(text) or names_keys_town(text):
+        return property_facts.locate_monroe(text)
+    if _not_miami_dade(text, a["zip"]):
+        return _NA
+    hit = _locate_miami_dade(text, a)
+    if hit is None and not a["zip"] and not a["city"]:
+        hit = property_facts.locate_monroe(text)      # a bare street that turns out to be in the Keys
+    return hit
+
+
+def county_locate(address: str):
+    """Only the county records -- for re-checking a pin placed before they
+    were used. (lat, lng, city, zip, source), None when the county records
+    don't have the address (or don't cover it), and RuntimeError when the
+    county's service can't be reached."""
+    text = anchor_to_market(address)
+    if not text or names_other_state(address):
+        return None
+    try:
+        hit = _geocode_county(text)
+    except (_ProviderRateLimited, requests.RequestException, ValueError, KeyError) as e:
+        raise RuntimeError(f"county: {e}") from e
+    if hit is _NA or not hit or not in_market(hit[0], hit[1]):
+        return None
+    return hit[0], hit[1], str(hit[2] or "").strip().title(), str(hit[3] or "")[:5], "county"
+
+
 def _geocode_ors(text):
     lat_min, lat_max, lng_min, lng_max = MARKET_BOUNDS
     data = _get("ors", ORS_GEOCODE_URL, params={
@@ -288,7 +490,7 @@ def _geocode_nominatim(text):
 
 
 def _providers():
-    out = []
+    out = [("county", _geocode_county)]
     if _ors_key():
         out.append(("ors", _geocode_ors))
     out.append(("census", _geocode_census))
@@ -297,7 +499,8 @@ def _providers():
 
 
 def geocode_address(address: str):
-    """(lat, lng, city, zip) inside Mario's market, or None for a genuine
+    """(lat, lng, city, zip, source) inside Mario's market -- source is
+    "county" when the county records placed it -- or None for a genuine
     no-match. city/zip are whatever the provider matched ("" if it didn't
     say) -- the Dialer's Zillow link uses them when the address Mario typed
     is a bare street (build order #196).
@@ -340,11 +543,15 @@ def _geocode_text(text: str):
             _cooldown_until[name] = time.time() + _COOLDOWN_ERROR
             errors.append(f"{name}: {e}")
             continue
-        answered = True
+        if hit is _NA:
+            continue
+        if name != "county":
+            answered = True     # a county "no match" alone never writes an address off
         if hit and in_market(hit[0], hit[1]) and plausible_for_address(text, hit[0], hit[1]):
             city, zip_code = (hit[2], hit[3]) if len(hit) >= 4 else ("", "")
             zip_code = str(zip_code or "")[:5]
-            return hit[0], hit[1], str(city or "").strip().title(), zip_code if zip_code.isdigit() else ""
+            return (hit[0], hit[1], str(city or "").strip().title(), zip_code if zip_code.isdigit() else "",
+                    "county" if name == "county" else name)
     if answered and not errors:
         return None
     if answered:
