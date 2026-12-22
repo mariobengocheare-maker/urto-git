@@ -19,6 +19,7 @@ Local testing:
 
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -536,7 +537,11 @@ def armor_sync():
     bearer = auth
     while bearer.lower().startswith("bearer "):
         bearer = bearer[7:].strip()
-    if not any(s and secrets.compare_digest(s, key) for s in (custom, bearer)):
+    # The key itself never contains spaces, ":" or "=" (token_urlsafe), so a
+    # value saved with extra words around it ("Authorization: <key>",
+    # "Token <key>") still works: try every piece on its own as well.
+    pieces = {custom, bearer, *re.split(r"[\s:=]+", custom), *re.split(r"[\s:=]+", auth)}
+    if not any(s and secrets.compare_digest(s, key) for s in pieces):
         # Says only which header arrived and how long it was (never any key
         # text), so a wrong or stale saved key can be told apart from none.
         return jsonify({"error": "Invalid or missing key", "received": {
