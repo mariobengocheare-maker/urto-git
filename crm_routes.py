@@ -1144,6 +1144,25 @@ def eos_update_rock(rock_key):
     return jsonify(rock)
 
 
+# ===================== Carrier status from ARMOR (Dialer) =====================
+# The snapshot itself arrives at hosted_app's /api/armor/sync (key-gated,
+# sent by a scheduled Claude session). These routes are for the page.
+
+@crm_bp.route("/api/crm/carrier_status", methods=["GET"])
+def carrier_status_get():
+    return jsonify(crm.get_carrier_status())
+
+
+@crm_bp.route("/api/crm/carrier_status/key", methods=["GET"])
+def carrier_status_key():
+    return jsonify({"key": crm.get_armor_sync_key()})
+
+
+@crm_bp.route("/api/crm/carrier_status/key/regenerate", methods=["POST"])
+def carrier_status_key_regenerate():
+    return jsonify({"key": crm.regenerate_armor_sync_key()})
+
+
 # ===================== Whiteboard =====================
 
 @crm_bp.route("/api/crm/whiteboard", methods=["GET"])

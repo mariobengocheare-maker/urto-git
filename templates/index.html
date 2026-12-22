@@ -1028,6 +1028,61 @@
   .dg-feed-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dg-feed-phone { color: var(--text-secondary); flex-shrink: 0; }
   .dg-feed-del { background: transparent; border: none; color: var(--text-secondary); cursor: pointer; padding: 2px 6px; font-size: .9rem; }
+
+  /* Carrier status from ARMOR (build order #258) */
+  .armor-strip { margin-bottom: 14px; padding: 12px 14px; }
+  .armor-top { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; cursor: pointer; font-size: .9rem; }
+  .armor-top:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 4px; border-radius: 8px; }
+  .armor-ic { font-size: 1rem; line-height: 1; }
+  .armor-title { font-weight: 600; }
+  .armor-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .armor-muted { color: var(--text-secondary); font-size: .84rem; }
+  .armor-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: .8rem; font-weight: 600; white-space: nowrap; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: var(--text-secondary); }
+  .armor-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+  .armor-chip b { color: var(--text); font-weight: 700; }
+  .armor-chip.clean { color: var(--success-fg); border-color: color-mix(in srgb, var(--success-fg) 40%, transparent); background: color-mix(in srgb, var(--success-fg) 10%, transparent); }
+  .armor-chip.flagged { color: var(--danger-fg); border-color: color-mix(in srgb, var(--danger-fg) 45%, transparent); background: color-mix(in srgb, var(--danger-fg) 12%, transparent); }
+  .armor-chip.needs { color: var(--warn-fg); border-color: color-mix(in srgb, var(--warn-fg) 45%, transparent); background: color-mix(in srgb, var(--warn-fg) 12%, transparent); }
+  .armor-when { margin-left: auto; color: var(--text-secondary); font-size: .8rem; }
+  .armor-when.stale { color: var(--warn-fg); }
+  .armor-strip .dg-caret { color: var(--text-secondary); transition: transform .2s; }
+  .armor-strip.open .dg-caret { transform: rotate(180deg); }
+  .armor-panel { display: none; margin-top: 12px; }
+  .armor-strip.open .armor-panel { display: block; }
+  .armor-num { border-top: 1px solid var(--border); padding-top: 10px; }
+  .armor-num + .armor-num { margin-top: 12px; }
+  .armor-num-head { font-weight: 700; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+  .armor-num-head span { color: var(--text-secondary); font-weight: 500; }
+  .armor-row { display: grid; grid-template-columns: 78px 104px minmax(0, 1fr); gap: 4px 12px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: .88rem; }
+  .armor-row:last-child { border-bottom: none; }
+  .armor-row-name { font-weight: 700; }
+  .armor-row-state { font-weight: 700; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+  .armor-row-state.clean { color: var(--success-fg); }
+  .armor-row-state.flagged { color: var(--danger-fg); }
+  .armor-row-state.untested { color: var(--text-secondary); }
+  .armor-row-msg { min-width: 0; overflow-wrap: anywhere; }
+  .armor-row-meta { color: var(--text-secondary); font-size: .8rem; margin-top: 3px; }
+  .armor-row-meta a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+  .armor-todo { margin: 8px 0 4px; padding: 9px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--warn-fg) 45%, transparent); background: color-mix(in srgb, var(--warn-fg) 10%, transparent); color: var(--text); font-size: .86rem; overflow-wrap: anywhere; }
+  .armor-todo b { color: var(--warn-fg); }
+  .armor-foot { color: var(--text-secondary); font-size: .8rem; margin-top: 10px; line-height: 1.5; }
+  .armor-empty { color: var(--text-secondary); font-size: .88rem; line-height: 1.5; }
+  .armor-conn { margin-top: 12px; }
+  .armor-conn-box { margin-top: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: rgba(255,255,255,.03); font-size: .86rem; }
+  .armor-conn-box p { margin: 0 0 10px; color: var(--text-secondary); line-height: 1.5; }
+  .armor-key-row { display: flex; gap: 8px; }
+  .armor-key-row input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .82rem; }
+  .armor-conn-meta { margin-top: 10px; color: var(--text-secondary); overflow-wrap: anywhere; }
+  .armor-conn-meta b { color: var(--text); }
+  .armor-conn-msg { margin-top: 8px; font-size: .84rem; color: var(--success-fg); min-height: 1em; }
+  .armor-conn-msg.err { color: var(--danger-fg); }
+  @media (max-width: 640px) {
+    .armor-top { position: relative; padding-right: 24px; }
+    .armor-strip .dg-caret { position: absolute; right: 2px; top: 2px; }
+    .armor-when { margin-left: 0; flex-basis: 100%; }
+    .armor-row { grid-template-columns: auto 1fr; }
+    .armor-row-msg { grid-column: 1 / -1; }
+  }
   .dg-feed-del:hover { color: var(--danger-fg); }
   .dg-feed-empty { padding: 12px 2px; color: var(--text-secondary); font-size: .88rem; }
 
@@ -3636,6 +3691,32 @@
     <div class="dialer-goal-panel" id="dialerGoalPanel">
       <div class="goal-sub" id="dialerGoalSub" style="margin-top:0"></div>
       <div class="dg-feed" id="dialerGoalFeed"></div>
+    </div>
+  </div>
+
+  <div class="card armor-strip" id="armorStrip">
+    <div class="armor-top" id="armorTop" role="button" tabindex="0" aria-expanded="false" aria-controls="armorPanel" title="Whether AT&amp;T, Verizon and T-Mobile flag your calling number as spam, from your ARMOR account">
+      <span class="armor-ic" aria-hidden="true">📶</span>
+      <span class="armor-title">Carrier status</span>
+      <span class="armor-chips" id="armorChips"><span class="armor-muted">Loading…</span></span>
+      <span class="armor-when" id="armorWhen"></span>
+      <span class="dg-caret" aria-hidden="true">▾</span>
+    </div>
+    <div class="armor-panel" id="armorPanel">
+      <div id="armorDetail"></div>
+      <div class="armor-conn">
+        <button class="ghost small" type="button" id="armorConnBtn">⚙ Connection</button>
+        <div class="armor-conn-box" id="armorConnBox" hidden>
+          <p>Claude reads your ARMOR account and sends the status here. It proves it's allowed to with this private key — give it to Claude only through the secure form it shows you, never in a chat message.</p>
+          <div class="armor-key-row">
+            <input type="text" id="armorKeyInput" readonly aria-label="ARMOR sync key" placeholder="Loading…">
+            <button class="small" type="button" id="armorKeyCopy">Copy key</button>
+          </div>
+          <div class="armor-conn-meta">URTO Cloud address: <b id="armorCloudUrl"></b></div>
+          <div class="armor-conn-meta"><button class="ghost small" type="button" id="armorKeyRegen">Make a new key</button> — the old one stops working, so Claude's updates stop until it has the new one.</div>
+          <div class="armor-conn-msg" id="armorConnMsg"></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -6367,7 +6448,7 @@ const whiteboardSection = document.getElementById('whiteboardSection');
 
 const TOP_TABS = HOSTED ? [
   { key: 'crm', btn: tabCrmBtn, section: crmSection, onShow: () => { loadClients(); refreshBackupStatus(); checkDataHealth(); } },
-  { key: 'dialer', btn: tabDialerBtn, section: dialerSection, onShow: () => { refreshCallGoal(); } },
+  { key: 'dialer', btn: tabDialerBtn, section: dialerSection, onShow: () => { refreshCallGoal(); loadArmorStatus(); } },
   { key: 'map', btn: tabMapBtn, section: mapSection, onShow: () => { initMapTab(); } },
   { key: 'txn', btn: tabTxnBtn, section: txnSection, onShow: () => { showTxnListView(); } },
   { key: 'showing', btn: tabShowingBtn, section: showingSection, onShow: () => { initShowingDayTab(); } },
@@ -6378,7 +6459,7 @@ const TOP_TABS = HOSTED ? [
   { key: 'home', btn: document.getElementById('tabHomeBtn'), section: homeSection, onShow: null },
   { key: 'lookup', btn: document.getElementById('tabLookupBtn'), section: lookupSection, onShow: () => { refreshWeeklyLookupCount(); refreshSkiptraceFolderCount(); } },
   { key: 'crm', btn: tabCrmBtn, section: crmSection, onShow: () => { loadClients(); refreshBackupStatus(); checkDataHealth(); } },
-  { key: 'dialer', btn: tabDialerBtn, section: dialerSection, onShow: () => { refreshCallGoal(); } },
+  { key: 'dialer', btn: tabDialerBtn, section: dialerSection, onShow: () => { refreshCallGoal(); loadArmorStatus(); } },
   { key: 'map', btn: tabMapBtn, section: mapSection, onShow: () => { initMapTab(); } },
   { key: 'txn', btn: tabTxnBtn, section: txnSection, onShow: () => { showTxnListView(); } },
   { key: 'showing', btn: tabShowingBtn, section: showingSection, onShow: () => { initShowingDayTab(); } },
@@ -15962,6 +16043,203 @@ document.getElementById('dialerGoalFeed').addEventListener('click', async (e) =>
 setInterval(() => {
   if (dialerSection.style.display !== 'none' || eosSection.style.display !== 'none') refreshCallGoal();
 }, 20000);
+
+/* ===================== Carrier status from ARMOR (build order #258) =====================
+   Mario's ARMOR account is connected to Claude, not to URTO. A scheduled Claude
+   session reads it and sends a snapshot to URTO Cloud (/api/armor/sync); this
+   strip shows the latest one. Elements are looked up lazily: loadArmorStatus()
+   can run from a tab switch before this part of the script has executed. */
+const ARMOR_CLOUD_URL = HOSTED ? location.origin : ({{ hosted_base_url|default('', true)|tojson }} || '');
+const ARMOR_STALE_HOURS = 36;
+let armorData = null;
+let armorLoadedAt = 0;
+let armorLoading = false;
+
+function armorEl(id) { return document.getElementById(id); }
+
+function armorFmtPhone(p) {
+  const d = String(p || '').replace(/\D/g, '');
+  const n = d.length === 11 && d[0] === '1' ? d.slice(1) : d;
+  return n.length === 10 ? `(${n.slice(0, 3)}) ${n.slice(3, 6)}-${n.slice(6)}` : (p || '');
+}
+
+// ARMOR sends dates ("2026-12-17") and UTC times without a zone; URTO's own
+// sync time carries Miami's offset. Everything is shown in Miami time.
+function armorParse(s) {
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return { dateOnly: true, d: new Date(s + 'T12:00:00Z') };
+  const hasZone = /(Z|[+-]\d{2}:?\d{2})$/.test(s);
+  const d = new Date(hasZone ? s : s.replace(' ', 'T') + 'Z');
+  return isNaN(d) ? null : { dateOnly: false, d };
+}
+function armorFmtDay(s) {
+  const p = armorParse(s);
+  if (!p) return '';
+  return p.d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: p.dateOnly ? 'UTC' : 'America/New_York' });
+}
+function armorFmtWhen(s) {
+  const p = armorParse(s);
+  if (!p) return '';
+  if (p.dateOnly) return armorFmtDay(s);
+  return p.d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
+}
+
+function armorCarrierSummary(data) {
+  const order = [['att', 'AT&T'], ['verizon', 'Verizon'], ['tmobile', 'T-Mobile']];
+  return order.map(([key, name]) => {
+    const rows = (data.numbers || []).map(n => (n.carriers || []).find(c => c.carrier === key)).filter(Boolean);
+    const tested = rows.filter(c => c.tested);
+    const flagged = tested.filter(c => c.flagged).length;
+    return { key, name, total: rows.length, tested: tested.length, flagged, needs: rows.some(c => c.needs_you) };
+  });
+}
+
+function renderArmorStatus() {
+  const chips = armorEl('armorChips');
+  const when = armorEl('armorWhen');
+  const detail = armorEl('armorDetail');
+  if (!chips || !detail) return;
+  const data = armorData;
+  if (!data) {
+    chips.innerHTML = '<span class="armor-muted">Couldn\'t load — open the Dialer again to retry</span>';
+    when.textContent = ''; detail.innerHTML = '';
+    return;
+  }
+  if (!data.connected) {
+    chips.innerHTML = '<span class="armor-muted">Not connected yet</span>';
+    when.textContent = '';
+    detail.innerHTML = '<div class="armor-empty">This strip shows whether AT&amp;T, Verizon and T-Mobile flag your calling number as spam, straight from your ARMOR account. Claude sends it here. To connect: open <b>⚙ Connection</b> below, copy the key, then tell Claude you copied it.</div>';
+    return;
+  }
+  const multi = (data.numbers || []).length > 1;
+  chips.innerHTML = armorCarrierSummary(data).map(c => {
+    let cls = 'untested', label = 'Not tested yet';
+    if (c.tested && c.flagged) { cls = 'flagged'; label = multi ? `${c.flagged} of ${c.tested} flagged` : 'Flagged'; }
+    else if (c.tested) { cls = 'clean'; label = 'Clean'; }
+    if (c.needs) cls += ' needs';
+    const tip = c.needs ? ' title="ARMOR needs something from you on this carrier"' : '';
+    return `<span class="armor-chip ${cls}"${tip}><span class="dot"></span><b>${escapeHtml(c.name)}</b>${escapeHtml(label)}${c.needs ? ' · needs you' : ''}</span>`;
+  }).join('') || '<span class="armor-muted">No numbers on your ARMOR account</span>';
+
+  const synced = armorParse(data.synced_at);
+  const ageH = synced ? (Date.now() - synced.d.getTime()) / 3600000 : Infinity;
+  const stale = ageH > ARMOR_STALE_HOURS;
+  when.classList.toggle('stale', stale);
+  when.textContent = stale
+    ? `⚠ Not updated since ${armorFmtWhen(data.synced_at) || 'a while'}`
+    : (data.as_of ? `ARMOR · ${armorFmtWhen(data.as_of)}` : `Updated ${armorFmtWhen(data.synced_at)}`);
+  when.title = stale ? "Claude hasn't sent a new status in a while. Ask Claude to update your carrier status." : '';
+
+  const parts = [];
+  for (const n of data.numbers || []) {
+    const todos = (n.carriers || []).filter(c => c.needs_you);
+    let html = `<div class="armor-num"><div class="armor-num-head">${escapeHtml(armorFmtPhone(n.phone_number))}${n.description ? ` <span>· ${escapeHtml(n.description)}</span>` : ''}</div>`;
+    for (const c of todos) {
+      html += `<div class="armor-todo"><b>ARMOR needs something from you on ${escapeHtml(c.name)}:</b> ${escapeHtml(c.message || 'see your ARMOR account.')}</div>`;
+    }
+    for (const c of n.carriers || []) {
+      const state = !c.tested ? 'untested' : (c.flagged ? 'flagged' : 'clean');
+      const stateLabel = { untested: 'Not tested', flagged: 'Flagged', clean: 'Clean' }[state];
+      const meta = [];
+      if (c.flagged && c.flagged_on) meta.push(`Flagged since ${armorFmtDay(c.flagged_on)}`);
+      if (c.last_tested) meta.push(`Last tested ${armorFmtWhen(c.last_tested)}`);
+      if (c.screenshot_url) meta.push(`<a href="${escapeHtml(c.screenshot_url)}" target="_blank" rel="noopener noreferrer">Test screenshot ↗</a>`);
+      html += `<div class="armor-row"><div class="armor-row-name">${escapeHtml(c.name)}</div>`
+        + `<div class="armor-row-state ${state}">${stateLabel}</div>`
+        + `<div class="armor-row-msg">${c.message ? escapeHtml(c.message) : (state === 'clean' ? 'No flag on this carrier.' : '')}`
+        + (meta.length ? `<div class="armor-row-meta">${meta.join(' · ')}</div>` : '') + '</div></div>';
+    }
+    parts.push(html + '</div>');
+  }
+  const foot = [];
+  if (data.health_percent !== null && data.health_percent !== undefined) foot.push(`Reputation Health ${data.health_percent}%`);
+  if (data.next_report) foot.push(escapeHtml(data.next_report));
+  const times = [];
+  if (data.as_of) times.push(`ARMOR's data as of ${armorFmtWhen(data.as_of)}`);
+  if (data.synced_at) times.push(`sent to URTO ${armorFmtWhen(data.synced_at)}`);
+  parts.push(`<div class="armor-foot">${foot.join(' · ')}${foot.length ? '<br>' : ''}${times.join(' · ')} (Miami time). Updated by Claude from your ARMOR account.</div>`);
+  detail.innerHTML = parts.join('');
+}
+
+async function loadArmorStatus(force) {
+  if (armorLoading || (!force && armorData && Date.now() - armorLoadedAt < 60000)) return;
+  armorLoading = true;
+  try {
+    const res = await fetch('/api/crm/carrier_status', { cache: 'no-store' });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data && typeof data === 'object' && !data.error) {
+      armorData = data;
+      armorLoadedAt = Date.now();
+    } else if (!armorData) {
+      armorData = null;
+    }
+  } catch (e) {
+    // keep whatever was shown before
+  } finally {
+    armorLoading = false;
+  }
+  renderArmorStatus();
+}
+
+function setArmorOpen(open) {
+  const strip = armorEl('armorStrip');
+  strip.classList.toggle('open', open);
+  armorEl('armorTop').setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open && armorData && !armorData.connected) openArmorConnection();
+}
+armorEl('armorTop').addEventListener('click', () => setArmorOpen(!armorEl('armorStrip').classList.contains('open')));
+armorEl('armorTop').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); armorEl('armorTop').click(); }
+});
+
+function armorConnMsg(text, isErr) {
+  const el = armorEl('armorConnMsg');
+  el.textContent = text || '';
+  el.classList.toggle('err', !!isErr);
+}
+
+async function openArmorConnection() {
+  const box = armorEl('armorConnBox');
+  box.hidden = false;
+  armorEl('armorCloudUrl').textContent = ARMOR_CLOUD_URL || 'not set up on this PC yet';
+  const input = armorEl('armorKeyInput');
+  if (input.value) return;
+  try {
+    const res = await fetch('/api/crm/carrier_status/key', { cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.key) throw new Error(data.error || "Couldn't get the key");
+    input.value = data.key;
+  } catch (e) {
+    armorConnMsg(`${e.message || "Couldn't get the key"} — try again in a moment.`, true);
+  }
+}
+armorEl('armorConnBtn').addEventListener('click', () => {
+  const box = armorEl('armorConnBox');
+  if (box.hidden) openArmorConnection(); else box.hidden = true;
+});
+armorEl('armorKeyCopy').addEventListener('click', async () => {
+  const input = armorEl('armorKeyInput');
+  if (!input.value) return;
+  try {
+    await navigator.clipboard.writeText(input.value);
+  } catch (e) {
+    input.select();
+    try { document.execCommand('copy'); } catch (e2) { /* nothing else to try */ }
+  }
+  armorConnMsg('✓ Key copied. Now tell Claude you copied it — Claude will show a secure form to paste it into.');
+});
+armorEl('armorKeyRegen').addEventListener('click', async () => {
+  if (!confirm("Make a new key? Claude's updates stop until you give Claude the new key.")) return;
+  try {
+    const res = await fetch('/api/crm/carrier_status/key/regenerate', { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.key) throw new Error(data.error || "Couldn't make a new key");
+    armorEl('armorKeyInput').value = data.key;
+    armorConnMsg('New key made. Copy it and give it to Claude through the secure form.');
+  } catch (e) {
+    armorConnMsg(`${e.message || "Couldn't make a new key"} — nothing changed.`, true);
+  }
+});
 
 /* ===================== Weekly scorecard ===================== */
 let scWeek = null;          // null = this week

@@ -89,9 +89,10 @@ _BLOCKED_WRITES = [
     ("*", r"/property_lookup$"),
     ("*", r"^/api/crm/property_jobs/"),
     ("POST", r"^/api/crm/trash/\d+/restore$"),
+    ("*", r"^/api/crm/carrier_status/key"),
 ]
 # Reads that can't work from the copy (they serve uploaded files).
-_BLOCKED_READS = [r"/template$", r"/signed$", r"/file$", r"/proof$", r"^/api/backup/snapshots$", r"^/api/crm/zillow_zpid$", r"^/api/crm/property_lookup$", r"^/api/crm/property_jobs/"]
+_BLOCKED_READS = [r"/template$", r"/signed$", r"/file$", r"/proof$", r"^/api/backup/snapshots$", r"^/api/crm/zillow_zpid$", r"^/api/crm/property_lookup$", r"^/api/crm/property_jobs/", r"^/api/crm/carrier_status/key"]
 
 _db_lock = threading.RLock()     # guards the copy, the outbox and the offline app
 _state_lock = threading.Lock()

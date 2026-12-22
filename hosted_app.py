@@ -117,7 +117,7 @@ _AUTH_CONFIGURED = not _MISSING_AUTH_VARS
 # handful of static PWA files a not-yet-logged-in browser/service worker
 # needs to even function. None of these expose any real client data.
 _PUBLIC_ENDPOINTS = {"login", "manifest", "service_worker", "static", "notification_briefing_public",
-                     "public_home", "public_privacy"}
+                     "public_home", "public_privacy", "armor_sync"}
 
 
 @app.before_request
@@ -518,6 +518,27 @@ def notification_briefing_public():
     # exact "text" key on Mario's real automation (see build order #76) --
     # keep the response shape stable.
     return jsonify({"text": crm.get_morning_briefing_text()})
+
+
+# ARMOR carrier status (build order #258). Mario's ARMOR account is connected
+# to Claude, not to URTO, so a scheduled Claude session reads it and sends
+# the snapshot here. The key (crm.get_armor_sync_key()) is saved as a
+# network secret on Claude's side and arrives as this header; it can only
+# replace the carrier-status snapshot the Dialer shows.
+
+@app.route("/api/armor/sync", methods=["POST"])
+def armor_sync():
+    sent = (request.headers.get("X-Urto-Sync-Token") or "").strip()
+    if not sent:
+        auth = request.headers.get("Authorization") or ""
+        sent = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not sent or not secrets.compare_digest(sent, crm.get_armor_sync_key()):
+        return jsonify({"error": "Invalid or missing key"}), 403
+    try:
+        snapshot = crm.save_carrier_status(request.get_json(force=True, silent=True))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"ok": True, "numbers": len(snapshot["numbers"]), "synced_at": snapshot["synced_at"]})
 
 
 def _morning_alert_watcher():

@@ -408,6 +408,140 @@ def regenerate_briefing_token() -> str:
     return token
 
 
+# ---- Carrier spam-flag status from ARMOR (build order #258) ----
+# Mario's ARMOR (armorhq.com) account is connected to Claude, not to URTO,
+# so URTO can't ask ARMOR itself. A scheduled Claude session reads ARMOR
+# and sends a snapshot here (hosted_app's /api/armor/sync, gated by this
+# key). The Dialer only ever shows the latest snapshot.
+ARMOR_CARRIERS = (("att", "AT&T"), ("verizon", "Verizon"), ("tmobile", "T-Mobile"))
+_ARMOR_CARRIER_KEYS = {
+    "att": "att", "at&t": "att", "at_t": "att", "at t": "att",
+    "verizon": "verizon",
+    "tmobile": "tmobile", "t-mobile": "tmobile", "t mobile": "tmobile", "t_mobile": "tmobile",
+}
+ARMOR_MAX_NUMBERS = 50
+
+
+def get_armor_sync_key() -> str:
+    """The key the scheduled Claude sync sends with each snapshot. It can only
+    replace the carrier-status snapshot; nothing else is reachable with it."""
+    key = _get_setting("armor_sync_key")
+    if not key:
+        key = secrets.token_urlsafe(24)
+        _set_setting("armor_sync_key", key)
+    return key
+
+
+def regenerate_armor_sync_key() -> str:
+    key = secrets.token_urlsafe(24)
+    _set_setting("armor_sync_key", key)
+    return key
+
+
+def _armor_text(value, limit=700):
+    if value is None:
+        return None
+    text = re.sub(r"\s+", " ", str(value)).strip()
+    return text[:limit] or None
+
+
+def _armor_when(value):
+    """A date ("2026-12-17") or date-time ("2026-12-21T23:47:46Z") from ARMOR,
+    kept as text. Anything else is dropped."""
+    text = _armor_text(value, 40)
+    if not text or not re.match(r"^\d{4}-\d{2}-\d{2}([T ][0-9:.]+(Z|[+-]\d{2}:?\d{2})?)?$", text):
+        return None
+    return text
+
+
+def _armor_link(value):
+    text = _armor_text(value, 400)
+    if not text or not re.match(r"^https://([a-z0-9-]+\.)*armorhq\.com/", text, re.I):
+        return None
+    return text
+
+
+def _armor_bool(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in ("true", "yes", "flagged", "1")
+    return bool(value)
+
+
+def save_carrier_status(payload: dict) -> dict:
+    """Replace the stored snapshot with what the sync sent. Only AT&T,
+    Verizon and T-Mobile are kept, in that order. Raises ValueError when the
+    payload isn't usable."""
+    if not isinstance(payload, dict):
+        raise ValueError("Send a JSON object.")
+    numbers_in = payload.get("numbers")
+    if not isinstance(numbers_in, list):
+        raise ValueError("'numbers' must be a list.")
+    order = {key: i for i, (key, _) in enumerate(ARMOR_CARRIERS)}
+    names = dict(ARMOR_CARRIERS)
+    numbers = []
+    for item in numbers_in[:ARMOR_MAX_NUMBERS]:
+        if not isinstance(item, dict):
+            continue
+        digits = re.sub(r"\D", "", str(item.get("phone_number") or ""))
+        if not 10 <= len(digits) <= 15:
+            continue
+        carriers = {}
+        for c in item.get("carriers") or []:
+            if not isinstance(c, dict):
+                continue
+            key = _ARMOR_CARRIER_KEYS.get(str(c.get("carrier") or "").strip().lower())
+            if not key or key in carriers:
+                continue
+            tested = c.get("tested")
+            category = _armor_text(c.get("category"), 40)
+            carriers[key] = {
+                "carrier": key,
+                "name": names[key],
+                "tested": True if tested is None else _armor_bool(tested),
+                "flagged": _armor_bool(c.get("flagged")),
+                "message": _armor_text(c.get("message")),
+                "category": category,
+                "needs_you": category == "awaiting_info",
+                "flagged_on": _armor_when(c.get("flagged_on")),
+                "last_tested": _armor_when(c.get("last_tested")),
+                "screenshot_url": _armor_link(c.get("screenshot_url")),
+            }
+        numbers.append({
+            "phone_number": "+" + digits if len(digits) > 10 else "+1" + digits,
+            "description": _armor_text(item.get("description"), 120),
+            "carriers": sorted(carriers.values(), key=lambda c: order[c["carrier"]]),
+        })
+    health = payload.get("health_percent")
+    try:
+        health = max(0, min(100, int(round(float(health))))) if health is not None else None
+    except (TypeError, ValueError):
+        health = None
+    snapshot = {
+        "numbers": numbers,
+        "health_percent": health,
+        "next_report": _armor_text(payload.get("next_report"), 200),
+        "as_of": _armor_when(payload.get("as_of")),
+        # With Miami's offset, so the page can tell it apart from ARMOR's UTC times.
+        "synced_at": datetime.now(ZoneInfo("America/New_York")).isoformat(timespec="seconds"),
+    }
+    _set_setting("armor_carrier_status", json.dumps(snapshot))
+    mark_dirty()
+    return snapshot
+
+
+def get_carrier_status() -> dict:
+    raw = _get_setting("armor_carrier_status")
+    try:
+        snapshot = json.loads(raw) if raw else None
+    except ValueError:
+        snapshot = None
+    if not isinstance(snapshot, dict):
+        return {"connected": False, "numbers": []}
+    return {"connected": True, **snapshot}
+
+
 def resolve_backup_dirs() -> list:
     """Every place a backup actually gets written. Always includes the
     local backups/ folder as a guaranteed baseline (never depends on either
@@ -1590,7 +1724,7 @@ def _read_data_health_counts():
 # able to reach Google, Microsoft or the phone on its own.
 _OFFLINE_COPY_STRIP_SETTINGS = (
     "google_oauth_refresh_token", "microsoft_oauth_refresh_token", "briefing_api_token",
-    "google_drive_folder_id",
+    "google_drive_folder_id", "armor_sync_key",
 )
 
 
