@@ -859,7 +859,10 @@ function pickOrb() {
   for (const o of orbs) {
     if (o.fade < 0.5) continue;
     const dx = mouse.px - o.sx, dy = mouse.py - o.sy;
-    if (dx * dx + dy * dy < Math.pow(o.rpx * 1.25 + 6, 2) && (!best || o.depth < best.depth)) best = o;
+    // the orb already under the pointer keeps it a little further out, so the
+    // edge of the hit circle can't flicker on and off
+    const reach = o.rpx * 1.25 + 6 + (o === ptrHover ? 14 : 0);
+    if (dx * dx + dy * dy < reach * reach && (!best || o.depth < best.depth)) best = o;
   }
   return best;
 }
@@ -1092,14 +1095,33 @@ function tick() {
 }
 
 let labelMeasureAt = 0;
+// Above or below its orb. Decided with the orb at its hovered size and the
+// label with its description open, so hovering never changes the answer, and
+// never flipped while the orb is hovered: a label that jumped out from under
+// the pointer dropped the hover, came back, and jumped again (build order #263).
+function labelPlacement(o) {
+  if (o === hovered && o.above != null) return o.above;
+  const rMax = (o.rpx / (1 + 0.34 * o.hover)) * 1.34;
+  const bottom = o.sy + rMax * 1.02 + 10 + (o.lhFull || o.lh || 48);
+  if (o.above == null) o.above = bottom > labelFloor;
+  else if (o.above) { if (bottom < labelFloor - 24) o.above = false; }
+  else if (bottom > labelFloor) o.above = true;
+  return o.above;
+}
+
 function updateLabels() {
-  // A label goes above its orb when, below it, its real height would reach the band.
-  const labelAbove = (o) => o.sy + o.rpx * 1.02 + 10 + (o.lh || 48) > labelFloor;
   // Label sizes, read in one go (before any writes) a couple of times a second.
   if (performance.now() - labelMeasureAt > 400) {
     labelMeasureAt = performance.now();
-    for (const o of orbs) if (o.label) { o.lw = o.label.offsetWidth; o.lh = o.label.offsetHeight; }
+    for (const o of orbs) {
+      if (!o.label) continue;
+      o.lw = o.label.offsetWidth; o.lh = o.label.offsetHeight;
+      const d = o.label.querySelector('.d');
+      o.lhFull = d ? o.lh - d.offsetHeight + d.scrollHeight + 4 : o.lh;
+    }
   }
+  for (const o of orbs) o.ab = labelPlacement(o);
+  const labelAbove = (o) => o.ab;
   const ranked = orbs.slice().sort((a, b) => b.depth - a.depth);
   // Front-most (and the hovered one) claim their spot first; a label that
   // would land on one already placed waits until its orb moves clear.
