@@ -528,11 +528,13 @@ def notification_briefing_public():
 
 @app.route("/api/armor/sync", methods=["POST"])
 def armor_sync():
-    sent = (request.headers.get("X-Urto-Sync-Token") or "").strip()
-    if not sent:
-        auth = request.headers.get("Authorization") or ""
-        sent = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
-    if not sent or not secrets.compare_digest(sent, crm.get_armor_sync_key()):
+    # The key can come as X-Urto-Sync-Token, or in Authorization with or
+    # without "Bearer " (Claude's network secret form offers both shapes).
+    key = crm.get_armor_sync_key()
+    sent = [(request.headers.get("X-Urto-Sync-Token") or "").strip()]
+    auth = (request.headers.get("Authorization") or "").strip()
+    sent.append(auth[7:].strip() if auth.lower().startswith("bearer ") else auth)
+    if not any(s and secrets.compare_digest(s, key) for s in sent):
         return jsonify({"error": "Invalid or missing key"}), 403
     try:
         snapshot = crm.save_carrier_status(request.get_json(force=True, silent=True))

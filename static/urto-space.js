@@ -2,12 +2,13 @@
  * URTO Home — the command deck (build order #257).
  *
  * Full-screen WebGL in the same look as every other page (build orders
- * #253/#254): liquid light in the section colours, a big liquid-glass core in
- * the middle, and every section as a rendered glass orb (the same shader as
- * the Lead Tier orbs) on two tilted orbits around it. HTML on top
+ * #253/#254): liquid light in the section colours, a big URTO wordmark in
+ * liquid glass in the middle (build order #259 replaced the glass blob that
+ * used to sit there), and every section as a rendered glass orb (the same
+ * shader as the Lead Tier orbs) on two tilted orbits around it. HTML on top
  * (#spaceOverlay) carries the greeting, today's live numbers, a section index
  * and a label under each orb. Hovering an orb (or its index row) slows the
- * orbits and floods the light and the core with that section's colours;
+ * orbits and floods the light and the wordmark with that section's colours;
  * clicking dives into it. Keys 1–9 jump straight to a section.
  *
  * Three.js is vendored under /static/vendor/three (no CDN dependency).
@@ -85,7 +86,7 @@ void main(){
   // silky light bands
   float band = smoothstep(0.03, 0.0, abs(fract(f * 4.0 - t * 1.4) - 0.5) - 0.44) * smoothstep(0.45, 0.8, f);
   col += hue * band * 0.08;
-  // the core lights the room around it
+  // the middle (the wordmark) lights the room around it
   vec2 c = vec2((uCore.x - 0.5) * asp, uCore.y - 0.5);
   vec2 dc = (p - c) / max(uCoreR, 0.05);
   float rc = dot(dc, dc);
@@ -98,54 +99,55 @@ void main(){
   gl_FragColor = vec4(pow(max(col, 0.0), vec3(2.2)), 1.0);
 }`;
 
-// The core: the same liquid-glass blob as each section header (urto-cosmos.js
-// BLOB_FRAG), as a real 3D mesh so orbs pass in front of and behind it.
-const CORE_VERT = `
-uniform float uTime; uniform vec2 uRot;
-varying vec3 vN; varying vec3 vV;
-mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
-float field(vec3 p){
-  float t = uTime * 0.5;
-  p.xz = rot(uRot.x + t * 0.22) * p.xz;
-  p.yz = rot(uRot.y + 0.25) * p.yz;
-  return 0.14 * sin(2.1 * p.x + t) * sin(2.4 * p.y + t * 1.27) * sin(2.2 * p.z + t * 0.83)
-       + 0.05 * sin(5.3 * p.x - t * 1.6) * sin(4.7 * p.y + t * 1.1) * sin(5.1 * p.z + t * 0.7);
-}
-vec3 surf(vec3 n){ return n * (1.0 - field(n)); }
+// The URTO wordmark: filled letters in the colours and liquid-glass shading the
+// old core blob had. uMask is the sharp letters; uHeight is a blurred copy whose
+// slope gives each letter a rounded bevel to catch the light.
+const WORD_VERT = `
+varying vec2 vUv; varying vec3 vWorld;
 void main(){
-  vec3 n = normalize(position);
-  vec3 ax = abs(n.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-  vec3 t1 = normalize(cross(n, ax)); vec3 t2 = cross(n, t1);
-  float e = 0.01;
-  vec3 p0 = surf(n);
-  vec3 p1 = surf(normalize(n + t1 * e));
-  vec3 p2 = surf(normalize(n + t2 * e));
-  vec3 nn = normalize(cross(p1 - p0, p2 - p0));
-  if (dot(nn, n) < 0.0) nn = -nn;
-  vec4 mv = modelViewMatrix * vec4(p0, 1.0);
-  vV = mv.xyz; vN = normalize(normalMatrix * nn);
-  gl_Position = projectionMatrix * mv;
+  vUv = uv;
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vWorld = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
 }`;
-const CORE_FRAG = `
-uniform float uTime; uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3; uniform float uFade;
-varying vec3 vN; varying vec3 vV;
+const WORD_FRAG = `
+uniform sampler2D uMask; uniform sampler2D uHeight; uniform vec2 uTexel;
+uniform float uTime; uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3; uniform float uFade; uniform float uFocus;
+varying vec2 vUv; varying vec3 vWorld;
+${NOISE}
 void main(){
-  vec3 n = normalize(vN); vec3 rd = normalize(vV);
+  float m = texture2D(uMask, vUv).a;
+  if (m < 0.004) discard;
+  float hL = texture2D(uHeight, vUv - vec2(uTexel.x, 0.0)).r, hR = texture2D(uHeight, vUv + vec2(uTexel.x, 0.0)).r;
+  float hD = texture2D(uHeight, vUv - vec2(0.0, uTexel.y)).r, hU = texture2D(uHeight, vUv + vec2(0.0, uTexel.y)).r;
+  vec2 g = vec2(hR - hL, hU - hD);
+  vec3 n = normalize(vec3(-g * 4.0, 1.0));
+  float edge = clamp(length(g) * 5.0, 0.0, 1.0);
+  // the liquid flowing through the letters
+  float t = uTime * 0.11;
+  vec2 p = vUv * vec2(3.4, 1.0);
+  float f = 0.6 * noise(p * 1.5 + vec2(t, -t * 0.7)) + 0.4 * noise(p * 3.2 - vec2(t * 1.3, t * 0.4));
+  vec3 liquid = mix(uC1, uC2, smoothstep(0.28, 0.72, f));
+  liquid = mix(liquid, uC3, smoothstep(0.55, 0.88, noise(p * 2.2 + vec2(-t * 0.8, t))) * 0.75);
+  // the blob's glass shading
+  vec3 rd = normalize(vWorld - cameraPosition);
   vec3 rf = reflect(rd, n);
-  float fr = pow(1.0 - max(dot(n, -rd), 0.0), 2.4);
-  vec3 env = mix(uC2 * 0.28, uC1, smoothstep(-0.6, 0.9, rf.y));
-  env = mix(env, uC3, smoothstep(0.05, 0.95, rf.x) * 0.85);
-  env *= 0.8 + 0.25 * sin(rf.x * 5.0 + rf.y * 3.0 + uTime * 0.2);
-  vec3 irid = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + dot(n, vec3(0.6, 0.5, 0.4)) * 1.1 + uTime * 0.04));
-  vec3 bc = env * (0.22 + 0.85 * max(dot(n, normalize(vec3(-0.4, 0.7, 0.6))), 0.0));
-  bc += irid * fr * 0.6;
-  float sp = pow(max(dot(rf, normalize(vec3(-0.45, 0.65, 0.6))), 0.0), 56.0);
-  float sp2 = pow(max(dot(rf, normalize(vec3(0.75, -0.25, 0.6))), 0.0), 18.0);
-  bc += vec3(1.0) * sp * 1.6 + uC3 * sp2 * 0.6 + mix(uC1, vec3(1.0), 0.55) * fr * 0.7;
-  gl_FragColor = vec4(pow(max(bc, 0.0), vec3(2.2)) * uFade, 1.0);
+  vec3 env = mix(uC2 * 0.3, uC1, smoothstep(-0.6, 0.9, rf.y + n.y));
+  env = mix(env, uC3, smoothstep(0.05, 0.95, rf.x + n.x) * 0.8);
+  vec3 irid = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + dot(n.xy, vec2(0.7, 0.5)) * 1.6 + vUv.x * 0.7 + uTime * 0.04));
+  float lamb = max(dot(n, normalize(vec3(-0.4, 0.7, 0.6))), 0.0);
+  vec3 col = liquid * (0.42 + 0.5 * lamb) + env * 0.18;
+  col += irid * (0.07 + edge * 0.4);
+  float sp = pow(max(dot(rf, normalize(vec3(-0.45, 0.65, 0.6))), 0.0), 26.0);
+  col += vec3(1.0) * sp * 1.4 * edge + mix(uC1, vec3(1.0), 0.6) * edge * 0.22;
+  // a slow sheen sweeping across the word
+  float sx = vUv.x - (fract(uTime * 0.045) * 1.8 - 0.4) - (vUv.y - 0.5) * 0.25;
+  col += mix(uC3, vec3(1.0), 0.55) * exp(-sx * sx * 90.0) * 0.3;
+  col *= 0.86 + 0.22 * uFocus;
+  gl_FragColor = vec4(pow(max(col, 0.0), vec3(2.2)), m * uFade);
 }`;
 
-// Camera-facing quads (orbs, the core's halo).
+// Camera-facing quads (the orbs).
 const BILL_VERT = `
 uniform float uSize; uniform float uExt;
 varying vec2 vUv;
@@ -154,15 +156,6 @@ void main(){
   mv.xy += position.xy * uSize * uExt;
   vUv = position.xy * uExt;
   gl_Position = projectionMatrix * mv;
-}`;
-const HALO_FRAG = `
-uniform vec3 uC1; uniform vec3 uC2; uniform float uStr; uniform float uTime;
-varying vec2 vUv;
-void main(){
-  float r = length(vUv);
-  float g = exp(-max(r - 1.0, 0.0) * 2.6) * smoothstep(2.6, 1.0, r);
-  vec3 c = mix(uC1, uC2, 0.5 + 0.5 * sin(atan(vUv.y, vUv.x) * 1.0 + uTime * 0.35)) * g * uStr;
-  gl_FragColor = vec4(pow(max(c, 0.0), vec3(2.2)), 1.0);
 }`;
 // The glass orbs: the Lead Tier orb shader (urto-cosmos.js OS_FRAG), one per section.
 const ORB_FRAG = `
@@ -297,12 +290,13 @@ void main(){ vec2 d = gl_PointCoord - 0.5; float g = smoothstep(0.5, 0.0, length
 /* ------------------------------------------------------------------ */
 let renderer, scene, camera, composer, bloom;
 let bgRT, bgScene, bgCam, bgMat;
-let coreMesh, coreMat, haloMat, ghostMesh, ghostMat, dustMat;
+let wordMesh, wordMat, dustMat;
+let wordBaseW = 10;
 const rings = [];
 const orbs = [];
+// coreR is the size of the open middle the orbits go around (the wordmark sits in it).
 let W = 0, H = 0, PR = 1, pxPerU = 1, coreR = 4, orbR = 1.1;
 let sceneCx = 0.5, sceneCy = 0.54, labelFloor = 9999;
-let coreScreen = { x: 0, y: 0, r: 0, depth: 1 };
 let active = false, rafId = null;
 const clock = new THREE.Clock();
 let time = 0;
@@ -357,25 +351,6 @@ function buildBackground() {
   quad.frustumCulled = false;
   bgScene.add(quad);
   scene.background = bgRT.texture;
-}
-
-function buildCore() {
-  coreMat = new THREE.ShaderMaterial({
-    vertexShader: CORE_VERT, fragmentShader: CORE_FRAG,
-    uniforms: {
-      uTime: { value: 0 }, uRot: { value: new THREE.Vector2() }, uFade: { value: 1 },
-      uC1: { value: coreNow[0].clone() }, uC2: { value: coreNow[1].clone() }, uC3: { value: coreNow[2].clone() },
-    },
-  });
-  coreMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 48), coreMat);
-  scene.add(coreMesh);
-  const halo = billboard(HALO_FRAG, {
-    uC1: { value: coreNow[0].clone() }, uC2: { value: coreNow[1].clone() }, uStr: { value: 0.34 }, uTime: { value: 0 },
-  }, 2.6);
-  halo.mat.blending = THREE.AdditiveBlending;
-  halo.mesh.renderOrder = -1;
-  haloMat = halo.mat;
-  scene.add(halo.mesh);
 }
 
 function buildRings() {
@@ -436,7 +411,7 @@ function buildOrbs() {
     orbs.push({
       def: s, i, mesh: b.mesh, mat: b.mat, ring: rings[s.ring],
       phase: (k / perRing[s.ring]) * Math.PI * 2 + (s.ring ? 0.4 : 0),
-      hover: 0, fade: 0, world: new THREE.Vector3(), sx: -999, sy: -999, rpx: 0, depth: 0, occluded: false,
+      hover: 0, fade: 0, world: new THREE.Vector3(), sx: -999, sy: -999, rpx: 0, depth: 0,
       bob: Math.random() * 6.28,
     });
   });
@@ -464,39 +439,92 @@ function buildDust() {
   scene.add(pts);
 }
 
-// A huge outlined URTO far behind the core.
-function buildGhost() {
-  const draw = () => {
-    const c = document.createElement('canvas');
-    c.width = 2400; c.height = 720;
-    const g = c.getContext('2d');
-    let size = 600;
-    const setFont = () => { g.font = `800 ${size}px "Inter Tight", "Inter", "Segoe UI", sans-serif`; };
-    setFont();
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    try { g.letterSpacing = '-30px'; } catch (e) { /* older engines */ }
-    while (size > 200 && g.measureText('URTO').width > 2280) { size -= 20; setFont(); }
-    const grad = g.createLinearGradient(0, 0, 2400, 0);
-    grad.addColorStop(0, 'rgba(255,255,255,0)');
-    grad.addColorStop(0.28, 'rgba(255,255,255,.9)');
-    grad.addColorStop(0.72, 'rgba(255,255,255,.9)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    g.lineWidth = 3.2; g.strokeStyle = grad;
-    g.strokeText('URTO', 1200, 380);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    return tex;
-  };
-  ghostMat = new THREE.MeshBasicMaterial({ map: draw(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
-  ghostMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.3), ghostMat);
-  ghostMesh.position.z = -16;
-  ghostMesh.renderOrder = -3;
-  scene.add(ghostMesh);
+// The URTO wordmark behind the orbits, in the old core's liquid-glass colours.
+const WORD_TEX_W = 2048, WORD_TEX_H = 640, HEIGHT_W = 512, HEIGHT_H = 160;
+
+function drawWordMask() {
+  const c = document.createElement('canvas');
+  c.width = WORD_TEX_W; c.height = WORD_TEX_H;
+  const g = c.getContext('2d');
+  let size = 560;
+  const setFont = () => { g.font = `800 ${size}px "Inter Tight", "Inter", "Segoe UI", sans-serif`; };
+  setFont();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  try { g.letterSpacing = '-26px'; } catch (e) { /* older engines */ }
+  while (size > 200 && g.measureText('URTO').width > WORD_TEX_W * 0.9) { size -= 20; setFont(); }
+  g.fillStyle = '#fff';
+  g.fillText('URTO', WORD_TEX_W / 2, WORD_TEX_H * 0.53);
+  return c;
+}
+
+// A blurred copy of the letters (three box-blur passes, done here so it works
+// in every browser): its slope is the bevel the shader lights.
+function heightFrom(mask) {
+  const c = document.createElement('canvas');
+  c.width = HEIGHT_W; c.height = HEIGHT_H;
+  const g = c.getContext('2d');
+  g.drawImage(mask, 0, 0, HEIGHT_W, HEIGHT_H);
+  const src = g.getImageData(0, 0, HEIGHT_W, HEIGHT_H).data;
+  let a = new Float32Array(HEIGHT_W * HEIGHT_H);
+  for (let i = 0; i < a.length; i++) a[i] = src[i * 4 + 3] / 255;
+  let b = new Float32Array(a.length);
+  const R = 3, span = 2 * R + 1;
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < HEIGHT_H; y++) {
+      const row = y * HEIGHT_W;
+      for (let x = 0; x < HEIGHT_W; x++) {
+        let sum = 0;
+        for (let k = -R; k <= R; k++) sum += a[row + Math.min(HEIGHT_W - 1, Math.max(0, x + k))];
+        b[row + x] = sum / span;
+      }
+    }
+    for (let y = 0; y < HEIGHT_H; y++) {
+      for (let x = 0; x < HEIGHT_W; x++) {
+        let sum = 0;
+        for (let k = -R; k <= R; k++) sum += b[Math.min(HEIGHT_H - 1, Math.max(0, y + k)) * HEIGHT_W + x];
+        a[y * HEIGHT_W + x] = sum / span;
+      }
+    }
+  }
+  const out = new Uint8Array(a.length * 4);
+  for (let i = 0; i < a.length; i++) { const v = Math.round(a[i] * 255); out[i * 4] = v; out[i * 4 + 1] = v; out[i * 4 + 2] = v; out[i * 4 + 3] = 255; }
+  const tex = new THREE.DataTexture(out, HEIGHT_W, HEIGHT_H, THREE.RGBAFormat);
+  tex.flipY = true;
+  tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function wordTextures() {
+  const mask = drawWordMask();
+  const maskTex = new THREE.CanvasTexture(mask);
+  maskTex.anisotropy = 4;
+  maskTex.minFilter = THREE.LinearMipmapLinearFilter;
+  return { maskTex, heightTex: heightFrom(mask) };
+}
+
+function buildWord() {
+  const { maskTex, heightTex } = wordTextures();
+  wordMat = new THREE.ShaderMaterial({
+    vertexShader: WORD_VERT, fragmentShader: WORD_FRAG, transparent: true, depthWrite: true,
+    uniforms: {
+      uMask: { value: maskTex }, uHeight: { value: heightTex }, uTexel: { value: new THREE.Vector2(1 / HEIGHT_W, 1 / HEIGHT_H) },
+      uTime: { value: 0 }, uFade: { value: 0 }, uFocus: { value: 0 },
+      uC1: { value: coreNow[0].clone() }, uC2: { value: coreNow[1].clone() }, uC3: { value: coreNow[2].clone() },
+    },
+  });
+  wordMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, WORD_TEX_H / WORD_TEX_W), wordMat);
+  wordMesh.position.z = -16;
+  wordMesh.renderOrder = -3;
+  scene.add(wordMesh);
   // Redraw once the real font has arrived (canvas text can't wait for it on its own).
   if (document.fonts && document.fonts.load) {
     document.fonts.load('800 100px "Inter Tight"').then(() => {
-      const old = ghostMat.map; ghostMat.map = draw(); ghostMat.needsUpdate = true; if (old) old.dispose();
+      const u = wordMat.uniforms;
+      const old = [u.uMask.value, u.uHeight.value];
+      const fresh = wordTextures();
+      u.uMask.value = fresh.maskTex; u.uHeight.value = fresh.heightTex;
+      old.forEach((t) => t.dispose());
     }).catch(() => {});
   }
 }
@@ -515,9 +543,8 @@ function init() {
 
   buildBackground();
   buildDust();
-  buildGhost();
+  buildWord();
   buildRings();
-  buildCore();
   buildOrbs();
 
   // Smooth edges on the thin orbit lines (multisampling), where the graphics chip can do it.
@@ -571,11 +598,10 @@ function layout() {
   const pxScale = (H * PR) / (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
   rings.forEach((r) => { r.smat.uniforms.uPx.value = pxScale; });
   dustMat.uniforms.uPx.value = pxScale;
-  // Ghost wordmark: spans most of the screen at its depth.
-  const depth = CAM_Z - ghostMesh.position.z;
+  // Wordmark: spans the orbits, at its depth behind them.
+  const depth = CAM_Z - wordMesh.position.z;
   const visW = 2 * depth * Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * (W / H);
-  const gw = visW * (wide ? 0.72 : 0.95);
-  ghostMesh.scale.set(gw, gw, 1);
+  wordBaseW = visW * (wide ? 0.56 : 1.05);
   const mq = overlay && overlay.querySelector('.hx-marquee');
   const mqVisible = mq && getComputedStyle(mq).display !== 'none';
   labelFloor = (mqVisible ? mq.getBoundingClientRect().top : H - 34) - 8;
@@ -810,12 +836,12 @@ function onKey(e) {
   if (n >= 1 && n <= SECTIONS.length) { e.preventDefault(); enter(SECTIONS[n - 1].key); }
 }
 
-// The orb under the pointer (front-most if two overlap); none behind the core.
+// The orb under the pointer (front-most if two overlap).
 function pickOrb() {
   if (mouse.px < 0) return null;
   let best = null;
   for (const o of orbs) {
-    if (o.fade < 0.5 || o.occluded) continue;
+    if (o.fade < 0.5) continue;
     const dx = mouse.px - o.sx, dy = mouse.py - o.sy;
     if (dx * dx + dy * dy < Math.pow(o.rpx * 1.25 + 6, 2) && (!best || o.depth < best.depth)) best = o;
   }
@@ -886,7 +912,7 @@ function tick() {
   // Orbits slow almost to a stop while something is hovered (easy to click).
   speedK += ((hovered ? 0.05 : 1) - speedK) * Math.min(1, dt * 4);
 
-  // Intro: camera glides in, the core swells, the orbs fly out of it.
+  // Intro: camera glides in, the wordmark grows in, the orbs fly out of the middle.
   const intro = slow ? 1 : easeOutCubic(clamp01(introT / 2.4));
   let lk = 0;
   if (leaving) {
@@ -898,28 +924,22 @@ function tick() {
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld();
 
-  // Core
-  const cs = coreR * (slow ? 1 : Math.max(0.05, easeOutBack(clamp01((introT - 0.15) / 1.5)))) * (1 - 0.35 * lk);
-  coreMesh.scale.setScalar(cs);
-  coreMesh.rotation.y += ((smx - 0.5) * 0.5 - coreMesh.rotation.y) * Math.min(1, dt * 2);
-  coreMesh.rotation.x += ((smy - 0.5) * 0.35 - coreMesh.rotation.x) * Math.min(1, dt * 2);
-  const cu = coreMat.uniforms;
-  cu.uTime.value = t;
-  cu.uRot.value.set(t * 0.03, 0);
-  cu.uFade.value = 1 - lk * 0.85;
-  cu.uC1.value.copy(coreNow[0]); cu.uC2.value.copy(coreNow[1]); cu.uC3.value.copy(coreNow[2]);
-  const hu = haloMat.uniforms;
-  hu.uSize.value = cs;
-  hu.uTime.value = t;
-  hu.uStr.value = (0.3 + focus * 0.12) * intro * (1 - lk);
-  hu.uC1.value.copy(coreNow[0]); hu.uC2.value.copy(coreNow[1]);
+  // Wordmark: grows in, follows the pointer a little, takes the hovered section's colours.
+  const wIn = slow ? 1 : easeOutCubic(clamp01((introT - 0.1) / 1.6));
+  const ws = wordBaseW * (0.9 + 0.1 * wIn) * (1 - 0.12 * lk);
+  wordMesh.scale.set(ws, ws, 1);
+  wordMesh.rotation.y += ((smx - 0.5) * 0.18 - wordMesh.rotation.y) * Math.min(1, dt * 2);
+  wordMesh.rotation.x += ((smy - 0.5) * 0.12 - wordMesh.rotation.x) * Math.min(1, dt * 2);
+  const wu = wordMat.uniforms;
+  wu.uTime.value = t;
+  wu.uFade.value = wIn * (1 - lk * 0.9);
+  wu.uFocus.value += (focus - wu.uFocus.value) * Math.min(1, dt * 4);
+  wu.uC1.value.copy(coreNow[0]); wu.uC2.value.copy(coreNow[1]); wu.uC3.value.copy(coreNow[2]);
 
-  // Core position on screen (for the light, the labels' occlusion test).
-  tmpV.set(0, 0, 0).project(camera);
+  // Where the middle is on screen (the background light glows around the word).
+  tmpV.set(0, 0, wordMesh.position.z).project(camera);
   const coreSx = (tmpV.x + 1) / 2 * W, coreSy = (1 - tmpV.y) / 2 * H;
-  const coreDepth = camera.position.length();
-  const corePx = cs * (H / 2) / (Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * coreDepth);
-  coreScreen = { x: coreSx, y: coreSy, r: corePx, depth: coreDepth };
+  const wordPx = ws * 0.5 * (H / 2) / (Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * (camera.position.z - wordMesh.position.z));
 
   // Rings + sparks
   rings.forEach((r, i) => {
@@ -971,23 +991,19 @@ function tick() {
     o.sy = (1 - tmpV.y) / 2 * H;
     o.rpx = size * (H / 2) / (tanHalf * Math.max(o.depth, 0.1));
     u.uRad.value = o.rpx * PR;
-    const dcx = o.sx - coreSx, dcy = o.sy - coreSy;
-    o.occluded = o.depth > coreDepth && (dcx * dcx + dcy * dcy) < Math.pow(corePx * 0.92, 2);
   }
 
-  // Dust + ghost wordmark
+  // Dust
   dustMat.uniforms.uTime.value = t;
   dustMat.uniforms.uAlpha.value = intro * (1 - lk) * 0.85;
   dustMat.uniforms.uTint.value.copy(bgNow[0]);
-  ghostMat.opacity = 0.08 * intro * (1 - lk);
-  ghostMat.color.setRGB(0.75 + coreNow[0].x * 0.25, 0.75 + coreNow[0].y * 0.25, 0.75 + coreNow[0].z * 0.25);
 
   // Background light
   const bu = bgMat.uniforms;
   bu.uTime.value = t;
   bu.uMouse.value.set(smx, 1 - smy);
   bu.uCore.value.set(coreSx / W, 1 - coreSy / H);
-  bu.uCoreR.value = corePx / H;
+  bu.uCoreR.value = wordPx * 0.62 / H;
   bu.uGlow.value = (0.85 + focus * 0.35) * (1 + lk * 1.5);
   bu.uIntro.value = slow ? 1 : clamp01(introT / 1.2);
   bu.uA.value.copy(bgNow[0]); bu.uB.value.copy(bgNow[1]); bu.uC.value.copy(bgNow[2]); bu.uD.value.copy(bgNow[3]);
@@ -1018,7 +1034,7 @@ function updateLabels() {
     const above = o.sy + o.rpx + 58 > labelFloor;
     const ay = above ? o.sy - o.rpx * 1.02 - 10 - h : o.sy + o.rpx * 1.02 + 10;
     const r = { l: o.sx - w / 2 - 4, r: o.sx + w / 2 + 4, t: ay - 2, b: ay + h + 2 };
-    if (o.fade < 0.3 || o.occluded) continue;
+    if (o.fade < 0.3) continue;
     const hitsLabel = placed.some((q) => r.l < q.r && r.r > q.l && r.t < q.b && r.b > q.t);
     // ...or one that would cover an orb sitting in front of its own
     const hitsOrb = o !== hovered && orbs.some((q) => q !== o && q.fade > 0.3 && q.depth < o.depth &&
@@ -1037,9 +1053,6 @@ function updateLabels() {
     // Below the orb, unless that would run into the band at the bottom.
     const above = o.sy + o.rpx + 58 > labelFloor;
     const ay = above ? o.sy - o.rpx * 1.02 - 10 : o.sy + o.rpx * 1.02 + 10;
-    // An orb behind the core: its label would sit on the core, so it waits.
-    const dx = o.sx - coreScreen.x, dy = ay - coreScreen.y;
-    if (o.depth > coreScreen.depth && (o.occluded || dx * dx + dy * dy < Math.pow(coreScreen.r * 1.12, 2))) op = 0;
     if (blocked.has(o)) op = 0;
     if (lab.classList.contains('above') !== above) lab.classList.toggle('above', above);
     lab.style.transform = `translate3d(${o.sx.toFixed(1)}px, ${ay.toFixed(1)}px, 0) translate(-50%, ${above ? '-100%' : '0'})`;
