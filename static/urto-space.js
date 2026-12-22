@@ -99,9 +99,10 @@ void main(){
   gl_FragColor = vec4(pow(max(col, 0.0), vec3(2.2)), 1.0);
 }`;
 
-// The URTO wordmark: filled letters in the colours and liquid-glass shading the
-// old core blob had. uMask is the sharp letters; uHeight is a blurred copy whose
-// slope gives each letter a rounded bevel to catch the light.
+// The URTO wordmark: dark glass letters whose very edges glow in the old core
+// blob's colours (the hovered section's). uMask is the sharp letters; uHeight
+// is a blurred copy: its value says how close a point is to the outline, its
+// slope is the bevel that catches the light.
 const WORD_VERT = `
 varying vec2 vUv; varying vec3 vWorld;
 void main(){
@@ -123,27 +124,29 @@ void main(){
   vec2 g = vec2(hR - hL, hU - hD);
   vec3 n = normalize(vec3(-g * 4.0, 1.0));
   float edge = clamp(length(g) * 5.0, 0.0, 1.0);
-  // the liquid flowing through the letters
+  // How close to the letter's outline: the blurred copy is about 0.5 right at
+  // the edge and climbs to 1 inside the stroke.
+  float h = texture2D(uHeight, vUv).r;
+  float rim = 1.0 - smoothstep(0.5, 0.68, h);
+  float glow = 1.0 - smoothstep(0.5, 0.92, h);
+  // the colour flowing round the edges (the hovered section's colours)
   float t = uTime * 0.11;
   vec2 p = vUv * vec2(3.4, 1.0);
   float f = 0.6 * noise(p * 1.5 + vec2(t, -t * 0.7)) + 0.4 * noise(p * 3.2 - vec2(t * 1.3, t * 0.4));
   vec3 liquid = mix(uC1, uC2, smoothstep(0.28, 0.72, f));
   liquid = mix(liquid, uC3, smoothstep(0.55, 0.88, noise(p * 2.2 + vec2(-t * 0.8, t))) * 0.75);
-  // the blob's glass shading
+  // dark glass inside, lit only at the edges
   vec3 rd = normalize(vWorld - cameraPosition);
   vec3 rf = reflect(rd, n);
-  vec3 env = mix(uC2 * 0.3, uC1, smoothstep(-0.6, 0.9, rf.y + n.y));
-  env = mix(env, uC3, smoothstep(0.05, 0.95, rf.x + n.x) * 0.8);
-  vec3 irid = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + dot(n.xy, vec2(0.7, 0.5)) * 1.6 + vUv.x * 0.7 + uTime * 0.04));
   float lamb = max(dot(n, normalize(vec3(-0.4, 0.7, 0.6))), 0.0);
-  vec3 col = liquid * (0.42 + 0.5 * lamb) + env * 0.18;
-  col += irid * (0.07 + edge * 0.4);
+  vec3 col = vec3(0.010, 0.010, 0.016) + vec3(0.022, 0.022, 0.034) * lamb;
+  col += liquid * (rim * 1.3 + glow * glow * 0.22);
   float sp = pow(max(dot(rf, normalize(vec3(-0.45, 0.65, 0.6))), 0.0), 26.0);
-  col += vec3(1.0) * sp * 1.4 * edge + mix(uC1, vec3(1.0), 0.6) * edge * 0.22;
-  // a slow sheen sweeping across the word
+  col += mix(liquid, vec3(1.0), 0.45) * sp * edge * 0.55;
+  // a slow sheen running along the edges
   float sx = vUv.x - (fract(uTime * 0.045) * 1.8 - 0.4) - (vUv.y - 0.5) * 0.25;
-  col += mix(uC3, vec3(1.0), 0.55) * exp(-sx * sx * 90.0) * 0.3;
-  col *= 0.86 + 0.22 * uFocus;
+  col += mix(uC3, vec3(1.0), 0.5) * exp(-sx * sx * 90.0) * 0.45 * rim;
+  col *= 0.9 + 0.25 * uFocus;
   gl_FragColor = vec4(pow(max(col, 0.0), vec3(2.2)), m * uFade);
 }`;
 
