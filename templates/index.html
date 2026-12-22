@@ -1481,6 +1481,9 @@
   body.space-mode .topbar,
   body.space-mode .tabs,
   body.space-mode footer.site-footer { display: none; }
+  /* The website starting on Home (see the script right after <body>): only until the main script switches tabs. */
+  body.hosted-boot-home #crmSection { display: none !important; }
+  body.hosted-boot-home #homeSection { display: block !important; }
   #spaceStage { position: fixed; inset: 0; z-index: 0; }
   #spaceStage canvas { display: block; }
 
@@ -3071,6 +3074,43 @@
     .topbar .tt-label { display: none; }
   }
 
+  /* ---------- notifications: a bell in the website's top bar opens this panel (build order #260) ---------- */
+  .urto-bell {
+    position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; margin: 0 0 0 12px;
+    border-radius: 50%; color: var(--ink-2); background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.1); box-shadow: none;
+  }
+  .urto-bell::before { display: none; }
+  .urto-bell svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .urto-bell:hover:not(:disabled), .urto-bell.open { color: #fff; transform: none; border-color: color-mix(in srgb, var(--sec-now) 60%, transparent); box-shadow: 0 0 24px -8px var(--sec-now); }
+  .urto-bell-dot { position: absolute; top: 7px; right: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--sec-now); box-shadow: 0 0 8px var(--sec-now); opacity: 0; transition: opacity .3s; }
+  .urto-bell.on .urto-bell-dot { opacity: 1; }
+  .topbar .urto-bell + .theme-toggle-btn { margin-left: 10px; }
+  .urto-notify {
+    position: fixed; z-index: 95; width: min(360px, calc(100vw - 20px)); max-height: calc(100vh - 120px); overflow-y: auto;
+    padding: 16px 16px 14px; border-radius: 18px; background: rgba(12,12,18,.98); border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 28px 70px rgba(0,0,0,.65), 0 0 40px -18px var(--sec-now); font-size: .84rem; color: var(--text);
+  }
+  .urto-notify[hidden] { display: none; }
+  .urto-notify .un-head { display: flex; flex-direction: column; gap: 3px; margin-bottom: 12px; }
+  .urto-notify .un-head b { font-family: var(--disp); font-size: .98rem; font-weight: 600; color: #fff; }
+  .urto-notify .un-head span, .urto-notify .un-note { color: var(--ink-3); font-size: .78rem; line-height: 1.45; margin: 0; }
+  .urto-notify .un-note b { color: var(--ink-2); font-weight: 600; }
+  .urto-notify .un-main { width: 100%; justify-content: center; margin: 0 0 6px; }
+  .urto-notify .un-main.on { background: color-mix(in srgb, var(--sec-now) 18%, transparent); border-color: color-mix(in srgb, var(--sec-now) 55%, transparent); color: #fff; }
+  .urto-notify .un-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .urto-notify .un-msg { font-size: .76rem; color: var(--ink-2); }
+  .urto-notify .un-sep { height: 1px; background: var(--hair); margin: 14px 0 12px; }
+  .urto-notify .un-label { display: block; font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+  .urto-notify .un-label + .un-row { margin-top: 6px; }
+  .urto-notify input[type=time] { width: auto; }
+  .urto-notify .un-more { margin-top: 14px; }
+  .urto-notify .un-more summary { cursor: pointer; color: var(--ink-2); font-size: .8rem; }
+  .urto-notify .un-more .un-note { margin-top: 8px; }
+  .urto-notify #unAlarmUrl { width: 100%; margin-top: 8px; font-size: .74rem; }
+  @media (max-width: 899px) { .urto-bell { margin-left: 8px; } }
+  /* On a phone the bell takes the room the "/ Section" crumb had; the dock already shows where you are. */
+  @media (max-width: 520px) { .topbar:has(.urto-bell) .lux-crumb { display: none; } }
+
   /* ---------- "Who's calling?" box: beside the rail on a PC; a round 📞 button on a phone that opens on tap ---------- */
   @media (min-width: 900px) { .caller-lookup { left: 112px; } }
   @media (max-width: 899px) {
@@ -3306,6 +3346,19 @@
 </style>
 </head>
 <body class="{{ 'space-mode' if not hosted else '' }}">
+{% if hosted %}
+<script>
+/* The website opens on Home on a computer screen (like the desktop app) and on
+   the CRM on a phone. Decided here, before anything paints, so neither one
+   flashes first; the main script below then switches the tab properly. */
+(function () {
+  var q = new URLSearchParams(location.search);
+  if (window.matchMedia('(min-width: 900px)').matches && !q.get('open') && !q.get('briefing')) {
+    document.body.classList.add('space-mode', 'hosted-boot-home');
+  }
+})();
+</script>
+{% endif %}
 
 <div class="space-bg"></div>
 
@@ -3340,8 +3393,8 @@
 
 <div class="app-body">
 <div class="tabs">
+  <button class="tab-btn {{ '' if hosted else 'active' }}" id="tabHomeBtn">Home</button>
   {% if not hosted %}
-  <button class="tab-btn active" id="tabHomeBtn">Home</button>
   <button class="tab-btn" id="tabLookupBtn">Owner Lookup</button>
   {% endif %}
   <button class="tab-btn {{ 'active' if hosted else '' }}" id="tabCrmBtn">URTO CRM</button>
@@ -3356,8 +3409,7 @@
 
 <main>
 
-{% if not hosted %}
-<section id="homeSection">
+<section id="homeSection"{{ ' style="display:none"'|safe if hosted else '' }}>
   <div id="spaceStage"></div>
   <div id="spaceOverlay" class="hx">
     <div class="hx-shade" aria-hidden="true"></div>
@@ -3387,6 +3439,7 @@
   <div id="spaceFade"></div>
 </section>
 
+{% if not hosted %}
 <section id="lookupSection" style="display:none">
   <h1>Owner Lookup</h1>
   <p class="sub">Drag in a CSV of name + address entries, log into FOREWARN when prompted, and get a results CSV back.</p>
@@ -6444,7 +6497,8 @@ const tabMapBtn = document.getElementById('tabMapBtn');
 const tabEosBtn = document.getElementById('tabEosBtn');
 const tabCommissionBtn = document.getElementById('tabCommissionBtn');
 const tabWhiteboardBtn = document.getElementById('tabWhiteboardBtn');
-const homeSection = HOSTED ? null : document.getElementById('homeSection');
+window.URTO_HOSTED = HOSTED;   // the Home scene leaves out Skip Trace on the website
+const homeSection = document.getElementById('homeSection');
 const lookupSection = HOSTED ? null : document.getElementById('lookupSection');
 const crmSection = document.getElementById('crmSection');
 const dialerSection = document.getElementById('dialerSection');
@@ -6456,6 +6510,7 @@ const commissionSection = document.getElementById('commissionSection');
 const whiteboardSection = document.getElementById('whiteboardSection');
 
 const TOP_TABS = HOSTED ? [
+  { key: 'home', btn: document.getElementById('tabHomeBtn'), section: homeSection, onShow: null },
   { key: 'crm', btn: tabCrmBtn, section: crmSection, onShow: () => { loadClients(); refreshBackupStatus(); checkDataHealth(); } },
   { key: 'dialer', btn: tabDialerBtn, section: dialerSection, onShow: () => { refreshCallGoal(); loadArmorStatus(); } },
   { key: 'map', btn: tabMapBtn, section: mapSection, onShow: () => { initMapTab(); } },
@@ -6484,7 +6539,7 @@ function showTopTab(target) {
     t.btn.classList.toggle('active', active);
     t.section.style.display = active ? 'block' : 'none';
   }
-  const isHome = !HOSTED && target.key === 'home';
+  const isHome = target.key === 'home';
   document.body.classList.toggle('space-mode', isHome);
   if (window.URTO_SPACE) {
     if (isHome) window.URTO_SPACE.start(); else window.URTO_SPACE.stop();
@@ -6511,18 +6566,18 @@ for (const t of TOP_TABS) {
   t.btn.addEventListener('click', () => showTopTab(t));
 }
 
-/* Bridges for the WebGL scene (module script) — hosted mode never loads it */
+/* Bridges for the WebGL Home scene (module script, on the desktop app and the website) */
 window.__urtoEnterSection = (key) => showTopTabByKey(key);
 window.__urtoSpaceFailed = () => {
   // WebGL unavailable: fall back to classic tab navigation.
-  document.body.classList.remove('space-mode');
-  showTopTabByKey('lookup');
+  document.body.classList.remove('space-mode', 'hosted-boot-home');
+  showTopTabByKey(HOSTED ? 'crm' : 'lookup');
 };
 setTimeout(() => {
-  if (!HOSTED && !window.URTO_SPACE_READY && document.body.classList.contains('space-mode')) {
+  if (!window.URTO_SPACE_READY && document.body.classList.contains('space-mode')) {
     window.__urtoSpaceFailed();
   }
-}, 5000);
+}, HOSTED ? 20000 : 5000);   // the website downloads the 3D library over the internet first
 
 // Keeps the server alive only while at least one tab is actually open — the
 // desktop launcher starts it detached with no window, so without this Mario
@@ -17041,12 +17096,15 @@ themeAudio.addEventListener('pause', () => setThemeButtonState(false));
 // showTopTab(), so the backup status bar (incl. the Google Drive health
 // chip) stayed blank until a tab switch. Fill it once at startup.
 if (HOSTED) { try { refreshBackupStatus(); } catch (e) {} }
+// The website on a computer screen opens on Home (decided right after <body>).
+if (document.body.classList.contains('hosted-boot-home')) {
+  showTopTabByKey('home');
+  document.body.classList.remove('hosted-boot-home');
+}
 
 </script>
 
-{% if not hosted %}
 <script type="module" src="/static/urto-space.js?v={{ app_version }}"></script>
-{% endif %}
 {% if hosted %}
 <script src="/static/hosted-app.js?v={{ app_version }}"></script>
 {% endif %}

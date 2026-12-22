@@ -54,15 +54,6 @@
     return document.querySelector(".app-body") || document.querySelector("main");
   }
 
-  function injectBar() {
-    const bar = document.createElement("div");
-    bar.id = "urtoPushBar";
-    bar.style.cssText = "display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px; padding:8px 16px; font-size:.82rem; color:var(--text-secondary); background:rgba(6,11,22,.5); border-bottom:1px solid var(--border)";
-    const anchor = _barAnchor();
-    anchor.parentNode.insertBefore(bar, anchor);
-    return bar;
-  }
-
   async function maybeShowImportPrompt() {
     try {
       const res = await fetch("/api/crm/clients");
@@ -157,222 +148,241 @@
     }
   }
 
-  async function setup() {
-    maybeSpeakMorningBriefing();
+  function isIOS() {
+    const ua = navigator.userAgent || "";
+    return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
 
-    if (!("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-    maybeShowImportPrompt();
+  function pushSupported() {
+    return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  }
 
-    if (!isStandalone()) {
-      // iOS only allows Web Push for a PWA actually launched from the Home
-      // Screen icon -- a plain Safari tab can't subscribe, so don't offer a
-      // button that would just fail; explain the one extra step instead.
-      const bar = injectBar();
-      bar.textContent = "📱 For notifications: tap Share → \"Add to Home Screen\", then open URTO from that icon.";
-      return;
-    }
+  // Notification controls live behind a bell in the top bar (build order
+  // #260). They used to be a banner across the top of every page, which on a
+  // computer only ever said "tap Share → Add to Home Screen" (an iPhone-only
+  // step). The panel shows what applies to the device it's opened on.
+  const BELL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>';
 
-    if (!("PushManager" in window) || !("Notification" in window)) {
-      const bar = injectBar();
-      bar.textContent = "Push notifications aren't supported in this browser.";
-      return;
-    }
-
-    const bar = injectBar();
+  function buildBell() {
+    const brand = document.querySelector(".topbar .brand");
+    if (!brand || document.getElementById("urtoBellBtn")) return;
     const btn = document.createElement("button");
-    btn.className = "ghost small";
-    bar.appendChild(btn);
+    btn.type = "button";
+    btn.id = "urtoBellBtn";
+    btn.className = "urto-bell";
+    btn.title = "Notifications";
+    btn.setAttribute("aria-label", "Notifications");
+    btn.setAttribute("aria-haspopup", "dialog");
+    btn.setAttribute("aria-expanded", "false");
+    btn.innerHTML = BELL_SVG + '<i class="urto-bell-dot"></i>';
+    const theme = document.getElementById("themeToggleBtn");
+    if (theme && theme.parentNode === brand) brand.insertBefore(btn, theme);
+    else brand.appendChild(btn);
 
-    // A self-serve way to check whether push delivery itself works at
-    // all, independent of any scheduling logic (the morning digest, the
-    // 1hr/15min event reminders) -- if this doesn't arrive, the problem
-    // is the subscription/permission, not the reminder timing.
-    const testBtn = document.createElement("button");
-    testBtn.className = "ghost small";
-    testBtn.textContent = "Send Test";
-    bar.appendChild(testBtn);
-    const testMsg = document.createElement("span");
-    testMsg.style.cssText = "font-size:.8rem;";
-    bar.appendChild(testMsg);
-    testBtn.addEventListener("click", async () => {
-      testBtn.disabled = true;
-      testMsg.textContent = "Sending…";
-      try {
-        const res = await fetch("/api/push/test", { method: "POST" });
-        const data = await res.json();
-        if (data.error) {
-          testMsg.textContent = "⚠ " + data.error;
-        } else if (data.sent_to > 0) {
-          testMsg.textContent = `✅ Sent to ${data.sent_to} device${data.sent_to === 1 ? "" : "s"} — check your phone.`;
-        } else {
-          testMsg.textContent = "⚠ No active subscription — tap 🔕 Enable Morning Notifications first.";
-        }
-      } catch (e) {
-        testMsg.textContent = "⚠ Couldn't reach the server.";
-      }
-      testBtn.disabled = false;
-    });
+    const panel = document.createElement("div");
+    panel.id = "urtoNotifyPanel";
+    panel.className = "urto-notify";
+    panel.hidden = true;
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", "Notifications");
+    document.body.appendChild(panel);
 
-    // Notification TIMING is a separate, tucked-away control from the
-    // on/off toggle above -- a small gear that reveals a plain time input,
-    // rather than cluttering the bar with a picker Mario isn't using most
-    // days. Saved server-side (crm.get_notification_time/set_notification_time)
-    // so it takes effect immediately with no redeploy, and applies the same
-    // whether he's on his phone or ever checks it from a browser tab.
-    const gearBtn = document.createElement("button");
-    gearBtn.className = "ghost small";
-    gearBtn.textContent = "⚙";
-    gearBtn.title = "Notification time";
-    bar.appendChild(gearBtn);
+    const canPush = pushSupported() && (isStandalone() || !isIOS());
+    const iosInstallStep = isIOS() && !isStandalone();
 
-    const timeRow = document.createElement("div");
-    timeRow.style.cssText = "display:none; align-items:center; gap:8px; width:100%; justify-content:center; padding-top:8px;";
-    timeRow.innerHTML =
-      '<span>Send the morning follow-up alert at</span>' +
-      '<input type="time" id="urtoNotifyTimeInput">' +
-      '<span>(Miami time)</span>' +
-      '<button class="ghost small" id="urtoNotifyTimeSaveBtn">Save</button>' +
-      '<span id="urtoNotifyTimeMsg"></span>';
-    bar.appendChild(timeRow);
+    let top = "";
+    if (canPush) {
+      top =
+        '<button type="button" class="un-main" id="unToggle">…</button>' +
+        '<p class="un-note" id="unToggleNote"></p>';
+    } else if (iosInstallStep) {
+      top =
+        '<p class="un-note">To get alerts on this iPhone, add URTO to your Home Screen: tap <b>Share</b>, then <b>Add to Home Screen</b>, then open URTO from that icon.</p>';
+    } else {
+      top = '<p class="un-note">This browser can\'t show notifications.</p>';
+    }
 
-    const timeInput = timeRow.querySelector("#urtoNotifyTimeInput");
-    const timeMsg = timeRow.querySelector("#urtoNotifyTimeMsg");
+    panel.innerHTML =
+      '<div class="un-head"><b>Notifications</b><span>Morning follow-ups, meeting reminders and call-goal alerts.</span></div>' +
+      top +
+      '<div class="un-row"><button type="button" class="ghost small" id="unTest">Send test</button><span class="un-msg" id="unTestMsg"></span></div>' +
+      '<div class="un-sep"></div>' +
+      '<label class="un-label" for="unTime">Morning alert time (Miami)</label>' +
+      '<div class="un-row"><input type="time" id="unTime"><button type="button" class="ghost small" id="unTimeSave">Save</button><span class="un-msg" id="unTimeMsg"></span></div>' +
+      '<details class="un-more" id="unAlarm"><summary>⏰ iPhone talking-alarm link</summary>' +
+      '<p class="un-note">Paste this into an iPhone Shortcuts "Get Contents of URL" step, then "Speak Text", on a Time of Day automation.</p>' +
+      '<input type="text" id="unAlarmUrl" readonly>' +
+      '<div class="un-row"><button type="button" class="ghost small" id="unAlarmCopy">Copy</button>' +
+      '<button type="button" class="ghost small" id="unAlarmRegen">New link</button><span class="un-msg" id="unAlarmMsg"></span></div>' +
+      '</details>';
 
-    gearBtn.addEventListener("click", async () => {
-      const showing = timeRow.style.display === "flex";
-      if (showing) {
-        timeRow.style.display = "none";
-        return;
-      }
+    const $ = (id) => panel.querySelector("#" + id);
+
+    // Under the bell, kept fully on screen (on a phone the bell sits close
+    // to the middle, so right-aligning to it would push the panel off the left).
+    function place() {
+      const r = btn.getBoundingClientRect();
+      const w = panel.offsetWidth || 360;
+      const right = Math.min(window.innerWidth - r.right, window.innerWidth - w - 10);
+      panel.style.top = Math.round(r.bottom + 10) + "px";
+      panel.style.right = Math.max(10, Math.round(right)) + "px";
+    }
+    function close() {
+      panel.hidden = true;
+      btn.classList.remove("open");
+      btn.setAttribute("aria-expanded", "false");
+    }
+    async function open() {
+      panel.hidden = false;
+      place();
+      btn.classList.add("open");
+      btn.setAttribute("aria-expanded", "true");
       try {
         const res = await fetch("/api/notifications/settings");
         const data = await res.json();
-        timeInput.value = data.time || "07:00";
+        $("unTime").value = data.time || "07:00";
       } catch (e) {
-        timeInput.value = "07:00";
+        if (!$("unTime").value) $("unTime").value = "07:00";
       }
-      timeRow.style.display = "flex";
+      refreshToggle();
+    }
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (panel.hidden) open(); else close();
     });
+    document.addEventListener("click", (e) => {
+      if (!panel.hidden && !panel.contains(e.target) && e.target !== btn) close();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !panel.hidden) { close(); btn.focus(); }
+    });
+    window.addEventListener("resize", () => { if (!panel.hidden) place(); });
 
-    timeRow.querySelector("#urtoNotifyTimeSaveBtn").addEventListener("click", async () => {
-      if (!timeInput.value) return;
-      timeMsg.textContent = "Saving…";
-      try {
-        const res = await fetch("/api/notifications/settings", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ time: timeInput.value }),
-        });
-        const data = await res.json();
-        // formatTime12() (defined in the main inline <script>, same page)
-        // -- data.time is the raw 24-hour "HH:MM" the server stores; every
-        // timestamp shown to Mario must be 12-hour with AM/PM, never bare
-        // 24-hour (see CLAUDE.md's own established rule on this).
-        timeMsg.textContent = res.ok ? `✅ Saved — alerts now at ${formatTime12(data.time)}` : "⚠ " + (data.error || "Couldn't save.");
-      } catch (e) {
-        timeMsg.textContent = "⚠ Couldn't reach the server.";
+    async function refreshToggle() {
+      let sub = null;
+      if (canPush) {
+        // navigator.serviceWorker.ready never settles if the worker failed to
+        // register, so don't let the panel wait on it forever.
+        try {
+          sub = await Promise.race([getSubscription(), new Promise((r) => setTimeout(() => r(null), 4000))]);
+        } catch (e) { sub = null; }
       }
-    });
-
-    // The real "talking alarm" (see build order #76): iOS still can't speak
-    // from a background push, but an iOS Shortcuts "Time of Day" automation
-    // CAN fetch a URL and speak the result completely unattended. This is a
-    // tucked-away link (Mario's own "tucked away" phrasing, matching the
-    // notification-time gear above) that shows the exact URL to paste into
-    // that Shortcut, built client-side from window.location.origin so it's
-    // always correct for wherever this page is actually being served from.
-    const alarmBtn = document.createElement("button");
-    alarmBtn.className = "ghost small";
-    alarmBtn.textContent = "⏰";
-    alarmBtn.title = "Alarm Shortcut link";
-    bar.appendChild(alarmBtn);
-
-    const alarmRow = document.createElement("div");
-    alarmRow.style.cssText = "display:none; flex-direction:column; align-items:center; gap:6px; width:100%; padding-top:8px;";
-    alarmRow.innerHTML =
-      '<span>Paste this URL into an iOS Shortcuts "Get Contents of URL" step, then "Speak Text" — set it to run on a Time of Day automation for a hands-free spoken alarm:</span>' +
-      '<input type="text" id="urtoAlarmUrlInput" readonly style="width:100%; max-width:520px; font-size:.78rem;">' +
-      '<div style="display:flex; gap:8px;">' +
-      '<button class="ghost small" id="urtoAlarmCopyBtn">Copy</button>' +
-      '<button class="ghost small" id="urtoAlarmRegenBtn">Regenerate link</button>' +
-      '</div>' +
-      '<span id="urtoAlarmMsg"></span>';
-    bar.appendChild(alarmRow);
-
-    const alarmUrlInput = alarmRow.querySelector("#urtoAlarmUrlInput");
-    const alarmMsg = alarmRow.querySelector("#urtoAlarmMsg");
-
-    function buildAlarmUrl(token) {
-      return `${window.location.origin}/api/notifications/briefing_public?token=${token}`;
+      btn.classList.toggle("on", !!sub);
+      const t = $("unToggle");
+      if (!t) return;
+      t.textContent = sub ? "🔔 On for this device — turn off" : "🔕 Turn on for this device";
+      t.classList.toggle("on", !!sub);
+      $("unToggleNote").textContent = sub
+        ? "Alerts arrive on this device. Your other devices keep their own setting."
+        : (isIOS() ? "Turn this on to get URTO's alerts on this iPhone."
+                   : "Your phone already gets the alerts if it's on there. Turn this on only if you also want them on this computer.");
     }
 
-    alarmBtn.addEventListener("click", async () => {
-      const showing = alarmRow.style.display === "flex";
-      if (showing) {
-        alarmRow.style.display = "none";
-        return;
-      }
-      alarmMsg.textContent = "";
-      try {
-        const res = await fetch("/api/notifications/briefing_token");
-        const data = await res.json();
-        alarmUrlInput.value = buildAlarmUrl(data.token);
-      } catch (e) {
-        alarmMsg.textContent = "⚠ Couldn't reach the server.";
-      }
-      alarmRow.style.display = "flex";
-    });
-
-    alarmRow.querySelector("#urtoAlarmCopyBtn").addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(alarmUrlInput.value);
-        alarmMsg.textContent = "✅ Copied.";
-      } catch (e) {
-        alarmUrlInput.select();
-        alarmMsg.textContent = "Select and copy manually.";
-      }
-    });
-
-    alarmRow.querySelector("#urtoAlarmRegenBtn").addEventListener("click", async () => {
-      if (!confirm("This invalidates the current alarm link — any Shortcut already using it will stop working until you update it with the new one. Continue?")) return;
-      alarmMsg.textContent = "Regenerating…";
-      try {
-        const res = await fetch("/api/notifications/briefing_token/regenerate", { method: "POST" });
-        const data = await res.json();
-        alarmUrlInput.value = buildAlarmUrl(data.token);
-        alarmMsg.textContent = "✅ New link generated — update your Shortcut with this one.";
-      } catch (e) {
-        alarmMsg.textContent = "⚠ Couldn't reach the server.";
-      }
-    });
-
-    async function refresh() {
-      const sub = await getSubscription();
-      btn.textContent = sub ? "🔔 Notifications On (tap to turn off)" : "🔕 Enable Morning Notifications";
-    }
-
-    btn.addEventListener("click", async () => {
-      btn.disabled = true;
-      try {
-        const sub = await getSubscription();
-        if (sub) {
-          await unsubscribe();
-        } else {
-          if (Notification.permission === "denied") {
-            alert('Notifications are blocked for URTO. Enable them in iPhone Settings → Notifications → URTO.');
+    const toggle = $("unToggle");
+    if (toggle) {
+      toggle.addEventListener("click", async () => {
+        toggle.disabled = true;
+        try {
+          const sub = await getSubscription();
+          if (sub) {
+            await unsubscribe();
+          } else if (Notification.permission === "denied") {
+            alert(isIOS()
+              ? "Notifications are blocked for URTO. Turn them on in iPhone Settings → Notifications → URTO."
+              : "Notifications are blocked for this site. Click the icon at the left of the address bar, set Notifications to Allow, then try again.");
           } else {
             const perm = await Notification.requestPermission();
             if (perm === "granted") await subscribe();
           }
+        } catch (err) {
+          alert("Couldn't change notifications: " + err.message);
         }
-      } catch (err) {
-        alert("Couldn't update notification settings: " + err.message);
+        toggle.disabled = false;
+        refreshToggle();
+      });
+    }
+
+    // A self-serve check that push delivery works at all, apart from any
+    // scheduling (morning digest, 1hr/15min reminders).
+    $("unTest").addEventListener("click", async () => {
+      const b = $("unTest"), msg = $("unTestMsg");
+      b.disabled = true;
+      msg.textContent = "Sending…";
+      try {
+        const res = await fetch("/api/push/test", { method: "POST" });
+        const data = await res.json();
+        if (data.error) msg.textContent = "⚠ " + data.error;
+        else if (data.sent_to > 0) msg.textContent = `✅ Sent to ${data.sent_to} device${data.sent_to === 1 ? "" : "s"}.`;
+        else msg.textContent = "⚠ No device has notifications turned on yet.";
+      } catch (e) {
+        msg.textContent = "⚠ Couldn't reach URTO Cloud.";
       }
-      btn.disabled = false;
-      refresh();
+      b.disabled = false;
     });
 
-    refresh();
+    // Saved on the server, so it applies to every device at once.
+    $("unTimeSave").addEventListener("click", async () => {
+      const v = $("unTime").value, msg = $("unTimeMsg");
+      if (!v) return;
+      msg.textContent = "Saving…";
+      try {
+        const res = await fetch("/api/notifications/settings", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ time: v }),
+        });
+        const data = await res.json();
+        // formatTime12() lives in the page's main script: never show 24-hour time.
+        msg.textContent = res.ok ? `✅ Alerts at ${formatTime12(data.time)}` : "⚠ " + (data.error || "Couldn't save.");
+      } catch (e) {
+        msg.textContent = "⚠ Couldn't reach URTO Cloud.";
+      }
+    });
+
+    // The spoken alarm (build order #76): an iOS Shortcuts automation fetches
+    // this link and speaks the result, no tap needed.
+    function alarmUrl(token) {
+      return `${window.location.origin}/api/notifications/briefing_public?token=${token}`;
+    }
+    $("unAlarm").addEventListener("toggle", async () => {
+      if (!$("unAlarm").open || $("unAlarmUrl").value) return;
+      try {
+        const res = await fetch("/api/notifications/briefing_token");
+        const data = await res.json();
+        $("unAlarmUrl").value = alarmUrl(data.token);
+      } catch (e) {
+        $("unAlarmMsg").textContent = "⚠ Couldn't reach URTO Cloud.";
+      }
+    });
+    $("unAlarmCopy").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("unAlarmUrl").value);
+        $("unAlarmMsg").textContent = "✅ Copied.";
+      } catch (e) {
+        $("unAlarmUrl").select();
+        $("unAlarmMsg").textContent = "Select it and copy.";
+      }
+    });
+    $("unAlarmRegen").addEventListener("click", async () => {
+      if (!confirm("This turns off the current alarm link — a Shortcut still using it stops working until you paste in the new one. Continue?")) return;
+      $("unAlarmMsg").textContent = "Making a new link…";
+      try {
+        const res = await fetch("/api/notifications/briefing_token/regenerate", { method: "POST" });
+        const data = await res.json();
+        $("unAlarmUrl").value = alarmUrl(data.token);
+        $("unAlarmMsg").textContent = "✅ New link — update your Shortcut with it.";
+      } catch (e) {
+        $("unAlarmMsg").textContent = "⚠ Couldn't reach URTO Cloud.";
+      }
+    });
+
+    refreshToggle();
+  }
+
+  async function setup() {
+    maybeSpeakMorningBriefing();
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    maybeShowImportPrompt();
+    buildBell();
   }
 
   window.addEventListener("DOMContentLoaded", setup);

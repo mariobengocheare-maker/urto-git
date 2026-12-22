@@ -35,7 +35,7 @@ const HOME_BG = ['#a78bfa', '#38d9ff', '#f472b6', '#f5c451'];
 const HOME_CORE = ['#a78bfa', '#38d9ff', '#f5c451'];
 
 // Same order (and numbers) as the section headers and the rail: 01 Skip Trace … 09 Commissions.
-const SECTIONS = [
+const ALL_SECTIONS = [
   { key: 'lookup', name: 'Skip Trace', kicker: 'Owner search', desc: 'Find the owner and their number behind any property.', ring: 0 },
   { key: 'crm', name: 'CRM', kicker: 'Relationships', desc: 'Clients, follow-ups, contact lists and lead tiers.', ring: 1 },
   { key: 'dialer', name: 'Dialer', kicker: 'Power dialer', desc: 'Load a list and call straight through it.', ring: 0 },
@@ -46,6 +46,9 @@ const SECTIONS = [
   { key: 'whiteboard', name: 'Whiteboard', kicker: 'Notes to self', desc: 'Everything you need to remember, in marker.', ring: 1 },
   { key: 'commission', name: 'Commissions', kicker: 'Earnings', desc: 'Every closing and what it paid you.', ring: 0 },
 ];
+// The website (URTO Cloud) has no Skip Trace: it needs the desktop app's own
+// browser window to log into FOREWARN, so its orb only shows on the PC app.
+const SECTIONS = window.URTO_HOSTED ? ALL_SECTIONS.filter((s) => s.key !== 'lookup') : ALL_SECTIONS;
 
 const FOV = 36;
 const CAM_Z = 40;
@@ -639,6 +642,10 @@ function setHoverFromUi(key, on) {
 function buildDom() {
   const ix = $('hxIndex');
   const labels = $('hxLabels');
+  const ixCount = ix && ix.querySelector('.hx-index-head span:last-child');
+  if (ixCount) ixCount.textContent = pad2(SECTIONS.length);
+  const hint = $('spaceHint');
+  if (hint) hint.textContent = `Click an orb — or press 1–${SECTIONS.length}`;
   SECTIONS.forEach((s, i) => {
     const pal = palette(s.key);
     const row = document.createElement('button');
@@ -782,7 +789,7 @@ async function loadStats() {
     getJson('/api/txn/transactions?folder=active'),
     getJson(`/api/crm/commission_entries?limit=1&year=${encodeURIComponent(year)}`),
     getJson('/api/crm/whiteboard'),
-    getJson('/api/lookup/weekly_count'),
+    window.URTO_HOSTED ? null : getJson('/api/lookup/weekly_count'),
   ]);
   const sub = $('hxSub');
   if (goal && typeof goal.made_today === 'number') {
