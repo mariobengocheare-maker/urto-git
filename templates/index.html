@@ -3297,12 +3297,10 @@
   .hx-marquee .mw.fill { -webkit-text-stroke: 0; background: linear-gradient(90deg, var(--c), var(--c2)); -webkit-background-clip: text; background-clip: text; opacity: .5; }
   .hx-marquee .mw.serif { font-family: var(--serif); font-style: italic; font-weight: 400; text-transform: none; letter-spacing: -.02em; -webkit-text-stroke: 0; color: rgba(255,255,255,.42); padding-right: .45em; }
   .hx-marquee .mx { color: var(--c); font-size: 1.1rem; padding: 0 .4em; opacity: .75; }
-  /* the slogan: fully opaque gold, so it stands out from the dimmed section words */
+  /* the slogan: smaller italic lettering, hollow, with only a thin gold outline (build order #261) */
   .hx-marquee .mw.slogan {
-    font-style: italic; -webkit-text-stroke: 0; padding: 0 .45em 0 .35em; color: transparent;   /* same capitals as the section words, italic, in polished gold */
-    background: linear-gradient(180deg, #fff7dc 0%, #f8dc86 16%, #d6a338 33%, #fbe9ad 45%, #c48a22 57%, #e9bc55 70%, #8a5c12 86%, #d8a845 100%);
-    -webkit-background-clip: text; background-clip: text;
-    filter: drop-shadow(0 1px 0 #9a6a16) drop-shadow(0 1.5px 0 #6e4a0c) drop-shadow(0 3px 6px rgba(0,0,0,.55));
+    font-style: italic; font-weight: 500; font-size: 1.6rem; letter-spacing: .005em; text-transform: none;
+    color: transparent; -webkit-text-stroke: 1px #dcb862; padding: 0 .6em 0 .5em;
   }
   .hx-foot {
     position: absolute; left: var(--hx-pad); right: var(--hx-pad); bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 16px;
@@ -3326,6 +3324,7 @@
   @media (max-height: 820px) {
     .hx-marquee { height: 48px; }
     .hx-marquee .mw { font-size: 1.9rem; line-height: 48px; }
+    .hx-marquee .mw.slogan { font-size: 1.25rem; }
   }
   @media (max-height: 680px) { .hx-marquee { display: none; } }
   @media (max-height: 820px) { .hx-intro { top: 82px; } .hx-kicker { margin-bottom: 16px; } .hx-sub { margin-top: 16px; } }
@@ -3339,6 +3338,7 @@
     .hx-stat b { font-size: clamp(1.4rem, 3.4vw, 2rem); }
     .hx-marquee { height: 42px; bottom: 34px; }
     .hx-marquee .mw { font-size: 1.5rem; line-height: 42px; }
+    .hx-marquee .mw.slogan { font-size: 1.05rem; }
     .hx-marquee .mx { font-size: .9rem; }
     .hx-shade { background: linear-gradient(180deg, rgba(5,5,7,.8), rgba(5,5,7,.45) 34%, transparent 52%, transparent 86%, rgba(5,5,7,.78)); }
   }
