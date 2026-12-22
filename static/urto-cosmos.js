@@ -38,8 +38,13 @@
     whiteboard: ['#e2e8f0', '#c4b5fd', '#7dd3fc'],
     commission: ['#4ade80', '#a3e635', '#2dd4bf'],
   };
+  // The colour theme picked on this browser (static/urto-themes.js, build order #264).
+  const THEME = window.URTO_THEME ? window.URTO_THEME.current : null;
+  if (THEME) for (const k of Object.keys(THEME.sections)) PALETTES[k] = THEME.sections[k];
   const SECTION_COLORS = {};
   for (const k of Object.keys(PALETTES)) SECTION_COLORS[k] = PALETTES[k][0];
+  const BASE0 = [0.012, 0.011, 0.017];   // the background's own near-black
+  const baseFor = (tint) => BASE0.map((v, i) => v * ((tint && tint[i]) || 1));
 
   const SECTION_IDS = {
     lookup: 'lookupSection', crm: 'crmSection', dialer: 'dialerSection', map: 'mapSection',
@@ -146,6 +151,7 @@ uniform vec3 uC2;
 uniform vec3 uC3;
 uniform float uPulse;
 uniform float uDim;
+uniform vec3 uBase;
 float hash(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float noise(vec2 p){
   vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -168,7 +174,7 @@ void main(){
   hue = mix(hue, uC3, smoothstep(0.42, 0.78, q.y) * 0.55);
   float lum = smoothstep(0.3, 0.82, f);
   lum = lum * lum;
-  vec3 col = vec3(0.012, 0.011, 0.017) + hue * lum * 0.52;
+  vec3 col = uBase + hue * lum * 0.52;
   col *= mix(0.3, 1.0, smoothstep(0.15, 1.0, uv.y));
   vec2 m = vec2((uMouse.x - 0.5) * asp, uMouse.y - 0.5);
   vec2 dm = p - m;
@@ -259,7 +265,7 @@ void main(){
     w: 0, h: 0, scale: 1, last: 0, lastBg: 0, t0: performance.now(), frames: [],
     col: [[.65, .55, .98], [.91, .47, .98], [.38, .65, .98]], target: null,
     mx: 0.62, my: 0.62, tmx: 0.62, tmy: 0.62, rx: 0, ry: 0, pulse: 0,
-    stage: null, blobAt: 0,
+    stage: null, blobAt: 0, base: baseFor(THEME && THEME.glTint),
     blob: { canvas: null, ctx: null, prog: null, u: {}, ok: false, scale: 1.25 },
   };
 
@@ -299,7 +305,7 @@ void main(){
       ctx = c.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'low-power' })
         || c.getContext('experimental-webgl');
     } catch (e) { ctx = null; }
-    const built = ctx && compile(ctx, FRAG, ['uRes', 'uTime', 'uMouse', 'uC1', 'uC2', 'uC3', 'uPulse', 'uDim']);
+    const built = ctx && compile(ctx, FRAG, ['uRes', 'uTime', 'uMouse', 'uC1', 'uC2', 'uC3', 'uPulse', 'uDim', 'uBase']);
     if (!built) { document.documentElement.classList.add('no-gl'); return; }
     host.appendChild(c);
     host.classList.add('has-gl');
@@ -413,6 +419,7 @@ void main(){
     c.uniform3fv(u.uC1, gl.col[0]); c.uniform3fv(u.uC2, gl.col[1]); c.uniform3fv(u.uC3, gl.col[2]);
     c.uniform1f(u.uPulse, gl.pulse);
     c.uniform1f(u.uDim, 1 - 0.4 * Math.min(1, scrollY / 600));
+    c.uniform3fv(u.uBase, gl.base);
     c.drawArrays(c.TRIANGLES, 0, 3);
   }
 
@@ -468,6 +475,7 @@ void main(){
     clockEl = clock.querySelector('b');
     // The theme-music button used to float over the bottom of every page and
     // cover buttons on a phone; it lives in the top bar now.
+    if (window.URTO_THEME) brand.appendChild(window.URTO_THEME.makeButton());
     const tt = document.getElementById('themeToggleBtn');
     if (tt) brand.appendChild(tt);
     tickClock();
@@ -1447,6 +1455,38 @@ void main(){
     if (!parts.length) return '?';
     return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
   }
+
+  // A new colour theme (static/urto-themes.js): swap every section's colours in
+  // place (page code reads UrtoCosmos.COLORS / PALETTES), recolour the rail
+  // and the headers, and let the background ease over to the new light.
+  function applyTheme(t) {
+    if (!t || !t.sections) return;
+    for (const k of Object.keys(t.sections)) {
+      if (PALETTES[k]) PALETTES[k].splice(0, PALETTES[k].length, ...t.sections[k]);
+      else PALETTES[k] = t.sections[k].slice();
+      SECTION_COLORS[k] = PALETTES[k][0];
+    }
+    for (const [key, id] of Object.entries(TAB_IDS)) {
+      const btn = document.getElementById(id);
+      if (!btn || !PALETTES[key]) continue;
+      btn.style.setProperty('--orb', PALETTES[key][0]);
+      btn.style.setProperty('--orb2', PALETTES[key][1]);
+    }
+    for (const [key, id] of Object.entries(SECTION_IDS)) {
+      const sec = document.getElementById(id);
+      if (!sec || !PALETTES[key]) continue;
+      sec.style.setProperty('--sec', PALETTES[key][0]);
+      sec.style.setProperty('--sec2', PALETTES[key][1]);
+      sec.style.setProperty('--sec3', PALETTES[key][2]);
+    }
+    gl.base = baseFor(t.glTint);
+    const onHome = document.body.classList.contains('space-mode');
+    applyPalette(onHome ? 'home' : currentKey);
+    moveGlider(true);
+    gl.pulse = Math.max(gl.pulse, 0.35);
+    if (!gl.running && gl.ok) { drawBg(0, 4); drawBlob(0, 4); }
+  }
+  window.addEventListener('urto-theme', (e) => applyTheme(e.detail));
 
   function init() {
     decorateTopbar();

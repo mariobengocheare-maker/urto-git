@@ -30,9 +30,14 @@ const FALLBACK_PAL = {
   eos: ['#60a5fa', '#22d3ee', '#a78bfa'], whiteboard: ['#e2e8f0', '#c4b5fd', '#7dd3fc'], commission: ['#4ade80', '#a3e635', '#2dd4bf'],
 };
 const PAL = (window.UrtoCosmos && window.UrtoCosmos.PALETTES) || FALLBACK_PAL;
-// Home's own colours: the logo's iridescent violet/cyan glass with its gold-lit door.
-const HOME_BG = ['#a78bfa', '#38d9ff', '#f472b6', '#f5c451'];
-const HOME_CORE = ['#a78bfa', '#38d9ff', '#f5c451'];
+// Home's own colours: the logo's iridescent violet/cyan glass with its gold-lit
+// door, or the colour theme picked on this browser (urto-themes.js, build order #264).
+const THEME0 = window.URTO_THEME ? window.URTO_THEME.current : null;
+const HOME_BG = THEME0 ? THEME0.homeBg.slice() : ['#a78bfa', '#38d9ff', '#f472b6', '#f5c451'];
+const HOME_CORE = THEME0 ? THEME0.homeCore.slice() : ['#a78bfa', '#38d9ff', '#f5c451'];
+const HOME_SPARKS = THEME0 ? THEME0.homeSparks.slice() : ['#e9d5ff', '#9be7ff'];
+const BG_BASE0 = [0.011, 0.010, 0.017];   // the light's own near-black
+const bgBaseFor = (tint) => BG_BASE0.map((v, i) => v * ((tint && tint[i]) || 1));
 
 // Same order (and numbers) as the section headers and the rail: 01 Skip Trace … 09 Commissions.
 const ALL_SECTIONS = [
@@ -70,7 +75,7 @@ float noise(vec2 p){
 const BG_VERT = 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const BG_FRAG = `
 uniform vec2 uRes; uniform float uTime; uniform vec2 uMouse; uniform vec2 uCore; uniform float uCoreR;
-uniform vec3 uA; uniform vec3 uB; uniform vec3 uC; uniform vec3 uD; uniform float uGlow; uniform float uIntro;
+uniform vec3 uA; uniform vec3 uB; uniform vec3 uC; uniform vec3 uD; uniform float uGlow; uniform float uIntro; uniform vec3 uBase;
 ${NOISE}
 float fbm(vec2 p){ float v = 0.0, a = 0.5; mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
   for (int i = 0; i < 4; i++) { v += a * noise(p); p = m * p; a *= 0.5; } return v; }
@@ -86,7 +91,7 @@ void main(){
   hue = mix(hue, uC, smoothstep(0.4, 0.8, r.y) * 0.7);
   hue = mix(hue, uD, smoothstep(0.58, 0.9, r.x) * 0.45);
   float lum = smoothstep(0.26, 0.86, f); lum *= lum;
-  vec3 col = vec3(0.011, 0.010, 0.017) + hue * lum * 0.6;
+  vec3 col = uBase + hue * lum * 0.6;
   // silky light bands
   float band = smoothstep(0.03, 0.0, abs(fract(f * 4.0 - t * 1.4) - 0.5) - 0.44) * smoothstep(0.45, 0.8, f);
   col += hue * band * 0.08;
@@ -354,6 +359,7 @@ function buildBackground() {
       uRes: { value: new THREE.Vector2(320, 200) }, uTime: { value: 0 }, uMouse: { value: new THREE.Vector2(0.5, 0.5) },
       uCore: { value: new THREE.Vector2(0.5, 0.5) }, uCoreR: { value: 0.18 }, uGlow: { value: 1 }, uIntro: { value: 0 },
       uA: { value: bgNow[0].clone() }, uB: { value: bgNow[1].clone() }, uC: { value: bgNow[2].clone() }, uD: { value: bgNow[3].clone() },
+      uBase: { value: new THREE.Vector3(...bgBaseFor(THEME0 && THEME0.glTint)) },
     },
   });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgMat);
@@ -373,7 +379,7 @@ function buildRings() {
     scene.add(group);
     const mat = new THREE.ShaderMaterial({
       vertexShader: RING_VERT, fragmentShader: RING_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uR: { value: 10 }, uC1: { value: hexVec(i ? '#38d9ff' : '#a78bfa') }, uC2: { value: hexVec(i ? '#f472b6' : '#f5c451') },
+      uniforms: { uR: { value: 10 }, uC1: { value: hexVec(i ? HOME_BG[1] : HOME_BG[0]) }, uC2: { value: hexVec(i ? HOME_BG[2] : HOME_BG[3]) },
         uTime: { value: 0 }, uAlpha: { value: 0 }, uDir: { value: d.dir } },
     });
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
@@ -393,7 +399,7 @@ function buildRings() {
     geo.setAttribute('aSz', new THREE.BufferAttribute(aSz, 1));
     const smat = new THREE.ShaderMaterial({
       vertexShader: SPARK_VERT, fragmentShader: SPARK_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uTime: { value: 0 }, uR: { value: 10 }, uPx: { value: 800 }, uC: { value: hexVec(i ? '#9be7ff' : '#e9d5ff') }, uAlpha: { value: 0 } },
+      uniforms: { uTime: { value: 0 }, uR: { value: 10 }, uPx: { value: 800 }, uC: { value: hexVec(HOME_SPARKS[i ? 1 : 0]) }, uAlpha: { value: 0 } },
     });
     const sparks = new THREE.Points(geo, smat);
     sparks.frustumCulled = false;
@@ -699,23 +705,58 @@ function buildDom() {
     });
   }
 
-  const mq = $('hxMarquee');
-  if (mq) {
-    // Mario's slogan leads every pass of the band, in thin gold (build order #261).
-    // The spacer in front keeps it clear of the band's faded left edge, so it
-    // is fully readable while the band holds still on opening.
-    let html = `<span class="hx-mq-lead"></span><span class="mw slogan">${esc(SLOGAN)}</span><span class="mx" style="--c:#d4af37">✦</span>`;
-    SECTIONS.forEach((s, i) => {
-      const pal = palette(s.key);
-      const cls = i % 3 === 0 ? 'mw fill' : (i % 3 === 1 ? 'mw' : 'mw serif');
-      html += `<span class="${cls}" style="--c:${pal[0]};--c2:${pal[1]}">${esc(i % 3 === 2 ? s.kicker : s.name)}</span><span class="mx" style="--c:${pal[0]}">✦</span>`;
-    });
-    mq.innerHTML = html + html;
-  }
+  buildMarquee();
 
   const snd = $('hxSound');
   if (snd) snd.addEventListener('click', () => { const t = $('themeToggleBtn'); if (t) t.click(); });
+  // the colour-theme picker sits next to the music button (build order #264)
+  if (snd && window.URTO_THEME) snd.parentNode.insertBefore(window.URTO_THEME.makeButton('hx-look'), snd);
 }
+
+function buildMarquee() {
+  const mq = $('hxMarquee');
+  if (!mq) return;
+  // Mario's slogan leads every pass of the band, in thin gold (build order #261).
+  // The spacer in front keeps it clear of the band's faded left edge, so it
+  // is fully readable while the band holds still on opening.
+  let html = `<span class="hx-mq-lead"></span><span class="mw slogan">${esc(SLOGAN)}</span><span class="mx" style="--c:#d4af37">✦</span>`;
+  SECTIONS.forEach((s, i) => {
+    const pal = palette(s.key);
+    const cls = i % 3 === 0 ? 'mw fill' : (i % 3 === 1 ? 'mw' : 'mw serif');
+    html += `<span class="${cls}" style="--c:${pal[0]};--c2:${pal[1]}">${esc(i % 3 === 2 ? s.kicker : s.name)}</span><span class="mx" style="--c:${pal[0]}">✦</span>`;
+  });
+  mq.innerHTML = html + html;
+}
+
+// A new colour theme: recolour the orbs, orbits, sparks, labels, index, stats
+// and band; the light and the wordmark ease over on their own (build order #264).
+function applyHomeTheme(t) {
+  if (!t || !t.homeBg) return;
+  HOME_BG.splice(0, HOME_BG.length, ...t.homeBg);
+  HOME_CORE.splice(0, HOME_CORE.length, ...t.homeCore);
+  HOME_SPARKS.splice(0, HOME_SPARKS.length, ...t.homeSparks);
+  if (bgMat) bgMat.uniforms.uBase.value.set(...bgBaseFor(t.glTint));
+  rings.forEach((r, i) => {
+    r.mat.uniforms.uC1.value.copy(hexVec(i ? HOME_BG[1] : HOME_BG[0]));
+    r.mat.uniforms.uC2.value.copy(hexVec(i ? HOME_BG[2] : HOME_BG[3]));
+    r.smat.uniforms.uC.value.copy(hexVec(HOME_SPARKS[i ? 1 : 0]));
+  });
+  for (const o of orbs) {
+    const pal = palette(o.def.key), u = o.mat.uniforms;
+    u.uC1.value.copy(hexVec(pal[0])); u.uC2.value.copy(hexVec(pal[1])); u.uC3.value.copy(hexVec(pal[2]));
+    for (const el of [o.label, o.row]) {
+      if (!el) continue;
+      el.style.setProperty('--c', pal[0]);
+      el.style.setProperty('--c2', pal[1]);
+    }
+  }
+  document.querySelectorAll('#hxStats .hx-stat').forEach((b) => {
+    const s = STATS.find((x) => x.id === b.dataset.stat);
+    if (s) b.style.setProperty('--c', palette(s.go)[0]);
+  });
+  buildMarquee();
+}
+window.addEventListener('urto-theme', (e) => applyHomeTheme(e.detail));
 
 function miamiParts() {
   const now = new Date();
@@ -887,7 +928,7 @@ function enter(key, x, y) {
   overlay.classList.add('hx-leave');
   if (coverTimer) { clearTimeout(coverTimer); coverTimer = null; }
   diveCover.classList.remove('lift');
-  diveCover.style.background = `radial-gradient(circle at var(--dx) var(--dy), ${pal[0]} 0%, ${pal[1]}cc 9%, ${pal[2]}55 22%, #0b0a12 46%, #050507 78%)`;
+  diveCover.style.background = `radial-gradient(circle at var(--dx) var(--dy), ${pal[0]} 0%, ${pal[1]}cc 9%, ${pal[2]}55 22%, rgb(var(--k11)) 46%, rgb(var(--k5)) 78%)`;
   diveCover.style.opacity = '0';
   diveCover.style.visibility = 'visible';
   if (reduceMQ.matches) finishEnter();
