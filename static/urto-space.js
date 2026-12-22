@@ -48,7 +48,7 @@ const ALL_SECTIONS = [
 ];
 // The website (URTO Cloud) has no Skip Trace: it needs the desktop app's own
 // browser window to log into FOREWARN, so its orb only shows on the PC app.
-const SLOGAN = '“Made by a real estate agent, for real estate agents.”';
+const SLOGAN = '“Made By A Real Estate Agent, For Real Estate Agents.”';
 const SECTIONS = window.URTO_HOSTED ? ALL_SECTIONS.filter((s) => s.key !== 'lookup') : ALL_SECTIONS;
 
 const FOV = 36;

@@ -2397,6 +2397,7 @@
      the older rules above use in place of the old gold). */
   @font-face { font-family: "Inter Tight"; src: url('/static/vendor/fonts/inter-tight.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
   @font-face { font-family: "Inter Tight"; src: url('/static/vendor/fonts/inter-tight-italic.woff2') format('woff2'); font-weight: 100 900; font-style: italic; font-display: swap; }
+  @font-face { font-family: "Cormorant Garamond"; src: url('/static/vendor/fonts/cormorant-garamond-light-italic.woff2') format('woff2'); font-weight: 300; font-style: italic; font-display: swap; }
   @font-face { font-family: "Inter"; src: url('/static/vendor/fonts/inter.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
   @font-face { font-family: "Instrument Serif"; src: url('/static/vendor/fonts/instrument-serif.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
   @font-face { font-family: "Instrument Serif"; src: url('/static/vendor/fonts/instrument-serif-italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
@@ -3297,10 +3298,11 @@
   .hx-marquee .mw.fill { -webkit-text-stroke: 0; background: linear-gradient(90deg, var(--c), var(--c2)); -webkit-background-clip: text; background-clip: text; opacity: .5; }
   .hx-marquee .mw.serif { font-family: var(--serif); font-style: italic; font-weight: 400; text-transform: none; letter-spacing: -.02em; -webkit-text-stroke: 0; color: rgba(255,255,255,.42); padding-right: .45em; }
   .hx-marquee .mx { color: var(--c); font-size: 1.1rem; padding: 0 .4em; opacity: .75; }
-  /* the slogan: smaller italic lettering, hollow, with only a thin gold outline (build order #261) */
+  /* the slogan: thin light italic, like a fine gold pen, in solid gold (build order #261) */
   .hx-marquee .mw.slogan {
-    font-style: italic; font-weight: 500; font-size: 1.6rem; letter-spacing: .005em; text-transform: none;
-    color: transparent; -webkit-text-stroke: 1px #dcb862; padding: 0 .6em 0 .5em;
+    font-family: "Cormorant Garamond", var(--serif), serif; font-style: italic; font-weight: 300; font-size: 2.3rem;
+    letter-spacing: .01em; text-transform: none; -webkit-text-stroke: 0; color: transparent; padding: 0 .6em 0 .4em;
+    background: linear-gradient(180deg, #fbe7b0 0%, #e8c36a 40%, #c9963a 70%, #e7c574 100%); -webkit-background-clip: text; background-clip: text;
   }
   .hx-foot {
     position: absolute; left: var(--hx-pad); right: var(--hx-pad); bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 16px;
@@ -3324,7 +3326,7 @@
   @media (max-height: 820px) {
     .hx-marquee { height: 48px; }
     .hx-marquee .mw { font-size: 1.9rem; line-height: 48px; }
-    .hx-marquee .mw.slogan { font-size: 1.25rem; }
+    .hx-marquee .mw.slogan { font-size: 1.8rem; }
   }
   @media (max-height: 680px) { .hx-marquee { display: none; } }
   @media (max-height: 820px) { .hx-intro { top: 82px; } .hx-kicker { margin-bottom: 16px; } .hx-sub { margin-top: 16px; } }
@@ -3338,7 +3340,7 @@
     .hx-stat b { font-size: clamp(1.4rem, 3.4vw, 2rem); }
     .hx-marquee { height: 42px; bottom: 34px; }
     .hx-marquee .mw { font-size: 1.5rem; line-height: 42px; }
-    .hx-marquee .mw.slogan { font-size: 1.05rem; }
+    .hx-marquee .mw.slogan { font-size: 1.45rem; }
     .hx-marquee .mx { font-size: .9rem; }
     .hx-shade { background: linear-gradient(180deg, rgba(5,5,7,.8), rgba(5,5,7,.45) 34%, transparent 52%, transparent 86%, rgba(5,5,7,.78)); }
   }
