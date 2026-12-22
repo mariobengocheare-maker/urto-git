@@ -3093,9 +3093,18 @@
      static/urto-space.js draws the 3D scene (liquid light, the glass core, the nine
      section orbs on two orbits); this is the editorial layer on top of it. */
   #spaceFade { position: fixed; inset: 0; z-index: 4; opacity: 0; pointer-events: none; background: #050507; transition: opacity .45s ease; }
+  /* Diving into an orb (build order #259): an iris in the orb's colours that opens
+     from the orb, covers the switch to the section, then fades off it. */
+  #spaceDive {
+    position: fixed; inset: 0; z-index: 150; pointer-events: none; opacity: 0; visibility: hidden; will-change: opacity;
+    --dx: 50vw; --dy: 50vh; --dr: 0px; --df: 40px;
+    -webkit-mask-image: radial-gradient(circle at var(--dx) var(--dy), #000 var(--dr), transparent calc(var(--dr) + var(--df)));
+    mask-image: radial-gradient(circle at var(--dx) var(--dy), #000 var(--dr), transparent calc(var(--dr) + var(--df)));
+  }
+  #spaceDive.lift { transition: opacity .62s cubic-bezier(.22, .61, .36, 1); }
   .hx {
     position: fixed; inset: 0; z-index: 2; pointer-events: none; color: var(--ink); font-family: var(--disp);
-    --hx-pad: clamp(22px, 3.3vw, 56px); --hx-bottom: 112px; transition: opacity .45s ease;
+    --hx-pad: clamp(22px, 3.3vw, 56px); --hx-bottom: 112px; transition: opacity .55s cubic-bezier(.4, 0, .2, 1);
   }
   .hx.hx-leave { opacity: 0; }
   .hx button { pointer-events: auto; font-family: var(--disp); overflow: visible; }

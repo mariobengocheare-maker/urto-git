@@ -321,7 +321,9 @@ const bgNow = HOME_BG.map(hexVec), bgTarget = HOME_BG.map(hexVec);
 const coreNow = HOME_CORE.map(hexVec), coreTarget = HOME_CORE.map(hexVec);
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
-const easeInCubic = (t) => t * t * t;
+const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+// Diving into an orb: how long the fly-in lasts, then how long the cover takes to lift off the section.
+const DIVE_MS = 950, LIFT_MS = 620;
 const easeOutBack = (t) => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
 
 /* ------------------------------------------------------------------ */
@@ -851,6 +853,15 @@ function pickOrb() {
   return best;
 }
 
+// The cover that carries the dive over to the section: an iris in the orb's
+// colours opens from the orb until it fills the screen, the section switches
+// underneath it, and then it fades off. It lives on <body> (outside the Home
+// section) so the switch never shows as a cut.
+const diveCover = document.createElement('div');
+diveCover.id = 'spaceDive';
+document.body.appendChild(diveCover);
+let coverTimer = null;
+
 function enter(key, x, y) {
   if (!active || leaving) return;
   const o = orbs.find((q) => q.def.key === key);
@@ -860,24 +871,61 @@ function enter(key, x, y) {
   leaving = { orb: o, t0: performance.now(), x: sx, y: sy, fired: false };
   uiHover = o;
   overlay.classList.add('hx-leave');
-  fadeEl.style.transition = 'opacity .5s ease';
-  fadeEl.style.background = `radial-gradient(circle at ${sx}px ${sy}px, ${pal[0]}d9 0%, ${pal[1]}66 22%, rgba(5,5,7,.92) 62%)`;
-  fadeEl.style.opacity = '1';
+  if (coverTimer) { clearTimeout(coverTimer); coverTimer = null; }
+  diveCover.classList.remove('lift');
+  diveCover.style.background = `radial-gradient(circle at var(--dx) var(--dy), ${pal[0]} 0%, ${pal[1]}cc 9%, ${pal[2]}55 22%, #0b0a12 46%, #050507 78%)`;
+  diveCover.style.opacity = '0';
+  diveCover.style.visibility = 'visible';
   if (reduceMQ.matches) finishEnter();
+}
+
+function driveCover(p) {
+  const o = leaving.orb;
+  const q = easeInOutCubic(clamp01((p - 0.22) / 0.78));
+  const diag = Math.hypot(W, H);
+  const r = o.rpx * 0.8 + (diag * 1.1 - o.rpx * 0.8) * q;
+  const feather = o.rpx * 0.8 + diag * 0.45 * q;
+  const st = diveCover.style;
+  st.setProperty('--dx', o.sx.toFixed(1) + 'px');
+  st.setProperty('--dy', o.sy.toFixed(1) + 'px');
+  st.setProperty('--dr', r.toFixed(1) + 'px');
+  st.setProperty('--df', feather.toFixed(1) + 'px');
+  st.opacity = Math.min(1, q * 1.5).toFixed(3);
+  leaving.x = o.sx; leaving.y = o.sy;
 }
 
 function finishEnter() {
   if (!leaving || leaving.fired) return;
   leaving.fired = true;
   const { orb, x, y } = leaving;
-  if (window.__urtoEnterSection) window.__urtoEnterSection(orb.def.key);
-  try { if (window.UrtoCosmos && window.UrtoCosmos.wash) window.UrtoCosmos.wash(x, y, orb.def.key); } catch (e) { /* decorative */ }
+  const key = orb.def.key;
+  if (reduceMQ.matches) {
+    diveCover.style.visibility = 'hidden';
+    if (window.__urtoEnterSection) window.__urtoEnterSection(key);
+    return;
+  }
+  // Cover the whole screen, switch the section underneath, let it draw for a
+  // couple of frames, then lift the cover.
+  diveCover.style.setProperty('--dr', '300vmax');
+  diveCover.style.opacity = '1';
+  if (window.__urtoEnterSection) window.__urtoEnterSection(key);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    diveCover.classList.add('lift');
+    diveCover.style.opacity = '0';
+    try { if (window.UrtoCosmos && window.UrtoCosmos.wash) window.UrtoCosmos.wash(x, y, key); } catch (e) { /* decorative */ }
+    coverTimer = setTimeout(() => {
+      diveCover.classList.remove('lift');
+      diveCover.style.visibility = 'hidden';
+      coverTimer = null;
+    }, LIFT_MS + 80);
+  }));
 }
 
 /* ------------------------------------------------------------------ */
 /* Frame                                                               */
 /* ------------------------------------------------------------------ */
 const tmpV = new THREE.Vector3();
+const tmpLook = new THREE.Vector3();
 const lerpVecs = (now, target, k) => { for (let i = 0; i < now.length; i++) now[i].lerp(target[i], k); };
 
 function tick() {
@@ -917,25 +965,35 @@ function tick() {
 
   // Intro: camera glides in, the wordmark grows in, the orbs fly out of the middle.
   const intro = slow ? 1 : easeOutCubic(clamp01(introT / 2.4));
-  let lk = 0;
+  // Diving in (build order #259): one smooth ease-in-out curve drives everything.
+  // lk = the dive itself; away = how gone everything but the clicked orb is.
+  let lk = 0, away = 0, dp = 0;
   if (leaving) {
-    lk = easeInCubic(clamp01((performance.now() - leaving.t0) / 560));
-    if (lk >= 1) finishEnter();
+    dp = clamp01((performance.now() - leaving.t0) / DIVE_MS);
+    lk = easeInOutCubic(dp);
+    away = easeOutCubic(clamp01(dp * 1.7));
   }
-  const camZ = CAM_Z * (1 + 1.2 * (1 - intro)) * (1 - 0.18 * lk);
+  const camZ = CAM_Z * (1 + 1.2 * (1 - intro));
   camera.position.set((smx - 0.5) * 2.4, -(smy - 0.5) * 1.6, camZ);
-  camera.lookAt(0, 0, 0);
+  if (leaving) {
+    // The camera flies toward the orb and turns to face it.
+    camera.position.lerp(leaving.orb.world, 0.58 * lk);
+    tmpLook.set(0, 0, 0).lerp(leaving.orb.world, Math.min(1, lk * 1.15));
+    camera.lookAt(tmpLook);
+  } else {
+    camera.lookAt(0, 0, 0);
+  }
   camera.updateMatrixWorld();
 
   // Wordmark: grows in, follows the pointer a little, takes the hovered section's colours.
   const wIn = slow ? 1 : easeOutCubic(clamp01((introT - 0.1) / 1.6));
-  const ws = wordBaseW * (0.9 + 0.1 * wIn) * (1 - 0.12 * lk);
+  const ws = wordBaseW * (0.9 + 0.1 * wIn) * (1 - 0.08 * away);
   wordMesh.scale.set(ws, ws, 1);
   wordMesh.rotation.y += ((smx - 0.5) * 0.18 - wordMesh.rotation.y) * Math.min(1, dt * 2);
   wordMesh.rotation.x += ((smy - 0.5) * 0.12 - wordMesh.rotation.x) * Math.min(1, dt * 2);
   const wu = wordMat.uniforms;
   wu.uTime.value = t;
-  wu.uFade.value = wIn * (1 - lk * 0.9);
+  wu.uFade.value = wIn * (1 - away);
   wu.uFocus.value += (focus - wu.uFocus.value) * Math.min(1, dt * 4);
   wu.uC1.value.copy(coreNow[0]); wu.uC2.value.copy(coreNow[1]); wu.uC3.value.copy(coreNow[2]);
 
@@ -951,11 +1009,11 @@ function tick() {
     r.group.rotation.x = r.tilt + Math.sin(t * 0.05 + i) * 0.02;
     r.group.updateMatrixWorld();
     r.mat.uniforms.uTime.value = t;
-    r.mat.uniforms.uAlpha.value = intro * (1 - lk) * (hovered ? 0.75 : 1);
+    r.mat.uniforms.uAlpha.value = intro * (1 - away) * (hovered ? 0.75 : 1);
     r.mat.uniforms.uC1.value.copy(i ? bgNow[1] : coreNow[0]);
     r.mat.uniforms.uC2.value.copy(i ? bgNow[2] : coreNow[2]);
     r.smat.uniforms.uTime.value = t;
-    r.smat.uniforms.uAlpha.value = intro * (1 - lk);
+    r.smat.uniforms.uAlpha.value = intro * (1 - away);
   });
 
   // Orbs
@@ -975,8 +1033,8 @@ function tick() {
     let size = orbR * (1 + 0.34 * o.hover) * (0.3 + 0.7 * oi);
     let fade = clamp01(oi * 1.6);
     if (leaving) {
-      if (o === leaving.orb) size *= 1 + 5.5 * lk;
-      else fade *= 1 - lk;
+      if (o === leaving.orb) size *= 1 + 1.7 * lk;
+      else fade *= 1 - away;
     }
     o.fade = fade;
     const u = o.mat.uniforms;
@@ -998,7 +1056,7 @@ function tick() {
 
   // Dust
   dustMat.uniforms.uTime.value = t;
-  dustMat.uniforms.uAlpha.value = intro * (1 - lk) * 0.85;
+  dustMat.uniforms.uAlpha.value = intro * (1 - away) * 0.85;
   dustMat.uniforms.uTint.value.copy(bgNow[0]);
 
   // Background light
@@ -1007,7 +1065,7 @@ function tick() {
   bu.uMouse.value.set(smx, 1 - smy);
   bu.uCore.value.set(coreSx / W, 1 - coreSy / H);
   bu.uCoreR.value = wordPx * 0.62 / H;
-  bu.uGlow.value = (0.85 + focus * 0.35) * (1 + lk * 1.5);
+  bu.uGlow.value = (0.85 + focus * 0.35) * (1 + lk * 1.2);
   bu.uIntro.value = slow ? 1 : clamp01(introT / 1.2);
   bu.uA.value.copy(bgNow[0]); bu.uB.value.copy(bgNow[1]); bu.uC.value.copy(bgNow[2]); bu.uD.value.copy(bgNow[3]);
   renderer.setRenderTarget(bgRT);
@@ -1016,6 +1074,10 @@ function tick() {
 
   updateLabels();
   composer.render();
+  if (leaving) {
+    driveCover(dp);
+    if (dp >= 1) finishEnter();
+  }
 }
 
 let labelMeasureAt = 0;
@@ -1083,6 +1145,10 @@ function start() {
   layout();
   fadeEl.style.transition = 'none';
   fadeEl.style.opacity = '0';
+  if (coverTimer) { clearTimeout(coverTimer); coverTimer = null; }
+  diveCover.classList.remove('lift');
+  diveCover.style.visibility = 'hidden';
+  diveCover.style.opacity = '0';
   overlay.classList.remove('hx-leave', 'hx-in');
   void overlay.offsetWidth;   // replay the entrance animations
   overlay.classList.add('hx-in');
