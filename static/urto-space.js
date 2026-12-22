@@ -48,6 +48,7 @@ const ALL_SECTIONS = [
 ];
 // The website (URTO Cloud) has no Skip Trace: it needs the desktop app's own
 // browser window to log into FOREWARN, so its orb only shows on the PC app.
+const SLOGAN = '“Made by a real estate agent, for real estate agents.”';
 const SECTIONS = window.URTO_HOSTED ? ALL_SECTIONS.filter((s) => s.key !== 'lookup') : ALL_SECTIONS;
 
 const FOV = 36;
@@ -700,7 +701,8 @@ function buildDom() {
 
   const mq = $('hxMarquee');
   if (mq) {
-    let html = '';
+    // Mario's slogan leads every pass of the band, in metallic gold (build order #261).
+    let html = `<span class="mw slogan">${esc(SLOGAN)}</span><span class="mx" style="--c:#d4af37">✦</span>`;
     SECTIONS.forEach((s, i) => {
       const pal = palette(s.key);
       const cls = i % 3 === 0 ? 'mw fill' : (i % 3 === 1 ? 'mw' : 'mw serif');
@@ -1089,6 +1091,8 @@ function tick() {
 
 let labelMeasureAt = 0;
 function updateLabels() {
+  // A label goes above its orb when, below it, its real height would reach the band.
+  const labelAbove = (o) => o.sy + o.rpx * 1.02 + 10 + (o.lh || 48) > labelFloor;
   // Label sizes, read in one go (before any writes) a couple of times a second.
   if (performance.now() - labelMeasureAt > 400) {
     labelMeasureAt = performance.now();
@@ -1103,7 +1107,7 @@ function updateLabels() {
   const blocked = new Set();
   for (const o of order) {
     const w = o.lw || 120, h = o.lh || 40;
-    const above = o.sy + o.rpx + 58 > labelFloor;
+    const above = labelAbove(o);
     const ay = above ? o.sy - o.rpx * 1.02 - 10 - h : o.sy + o.rpx * 1.02 + 10;
     const r = { l: o.sx - w / 2 - 4, r: o.sx + w / 2 + 4, t: ay - 2, b: ay + h + 2 };
     if (o.fade < 0.3) continue;
@@ -1123,7 +1127,7 @@ function updateLabels() {
     const on = o === hovered;
     if (on) op = Math.max(op, o.fade);
     // Below the orb, unless that would run into the band at the bottom.
-    const above = o.sy + o.rpx + 58 > labelFloor;
+    const above = labelAbove(o);
     const ay = above ? o.sy - o.rpx * 1.02 - 10 : o.sy + o.rpx * 1.02 + 10;
     if (blocked.has(o)) op = 0;
     if (lab.classList.contains('above') !== above) lab.classList.toggle('above', above);
