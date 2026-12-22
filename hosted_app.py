@@ -531,11 +531,20 @@ def armor_sync():
     # The key can come as X-Urto-Sync-Token, or in Authorization with or
     # without "Bearer " (Claude's network secret form offers both shapes).
     key = crm.get_armor_sync_key()
-    sent = [(request.headers.get("X-Urto-Sync-Token") or "").strip()]
+    custom = (request.headers.get("X-Urto-Sync-Token") or "").strip()
     auth = (request.headers.get("Authorization") or "").strip()
-    sent.append(auth[7:].strip() if auth.lower().startswith("bearer ") else auth)
-    if not any(s and secrets.compare_digest(s, key) for s in sent):
-        return jsonify({"error": "Invalid or missing key"}), 403
+    bearer = auth
+    while bearer.lower().startswith("bearer "):
+        bearer = bearer[7:].strip()
+    if not any(s and secrets.compare_digest(s, key) for s in (custom, bearer)):
+        # Says only which header arrived and how long it was (never any key
+        # text), so a wrong or stale saved key can be told apart from none.
+        return jsonify({"error": "Invalid or missing key", "received": {
+            "x_urto_sync_token_length": len(custom) if custom else None,
+            "authorization_length": len(bearer) if auth else None,
+            "authorization_had_bearer": auth.lower().startswith("bearer ") if auth else None,
+            "expected_length": len(key),
+        }}), 403
     try:
         snapshot = crm.save_carrier_status(request.get_json(force=True, silent=True))
     except ValueError as e:
