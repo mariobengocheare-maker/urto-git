@@ -952,6 +952,59 @@
   .day-view-row.completed .day-view-time { color: var(--success-fg); }
   .day-view-row.manual .day-view-time { color: var(--gold); }
 
+  /* ---- Year goals (EOS tab) ---- */
+  .yg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .yg-head h2 { margin: 0; flex: 1; min-width: 0; }
+  .yg-head .yg-year { width: auto; min-width: 0; border-radius: 999px !important; padding: 5px 28px 5px 12px; font-size: .85rem; cursor: pointer; }
+  .yg-year-line { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; color: var(--text-secondary); font-size: .83rem; flex-wrap: wrap; }
+  .yg-year-track { flex: 1 1 160px; height: 4px; border-radius: 999px; background: rgba(255,255,255,.07); overflow: hidden; min-width: 120px; }
+  .yg-year-track > div { height: 100%; background: rgba(255,255,255,.35); border-radius: 999px; }
+  .yg-list { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+  .yg-goal { padding: 14px 16px; border-radius: 14px; border: 1px solid var(--border); background: rgba(255,255,255,.025); }
+  .yg-goal.hit { border-color: rgba(107,214,148,.45); background: rgba(107,214,148,.06); }
+  .yg-top { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .yg-name { flex: 1 1 200px; min-width: 0; }
+  .yg-name b { display: block; font-size: 1.02rem; color: var(--text); overflow-wrap: anywhere; }
+  .yg-name span { font-size: .76rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .05em; }
+  .yg-chip { flex: none; font-size: .75rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); white-space: nowrap; }
+  .yg-chip.ahead, .yg-chip.hit { color: var(--success-fg); border-color: rgba(107,214,148,.4); background: rgba(107,214,148,.08); }
+  .yg-chip.behind { color: var(--warn-fg); border-color: rgba(224,185,60,.4); background: var(--warn-bg); }
+  .yg-chip.missed { color: var(--danger-fg); border-color: rgba(255,138,138,.35); }
+  .yg-tools { flex: none; display: flex; gap: 4px; }
+  .yg-tools button { background: transparent; border: 1px solid transparent; color: var(--text-secondary); border-radius: 8px; padding: 3px 7px; cursor: pointer; font-size: .85rem; }
+  .yg-tools button:hover { border-color: var(--border); color: var(--text); }
+  .yg-nums { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 10px 0 8px; }
+  .yg-actual { font-size: 1.9rem; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--text); }
+  .yg-of { color: var(--text-secondary); font-size: .95rem; }
+  .yg-pct { margin-left: auto; font-weight: 700; font-size: 1.15rem; color: var(--gold-bright); font-variant-numeric: tabular-nums; }
+  .yg-goal.hit .yg-pct { color: var(--success-fg); }
+  .goal-bar.yg-bar { position: relative; overflow: visible; }
+  .yg-bar .goal-bar-fill { position: relative; z-index: 1; }
+  .yg-pace { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: rgba(255,255,255,.85); border-radius: 2px; z-index: 2; box-shadow: 0 0 6px rgba(255,255,255,.5); }
+  .yg-pace::after { content: attr(data-label); position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); font-size: .68rem; color: var(--text-secondary); white-space: nowrap; }
+  .yg-pace.flip::after { left: auto; right: 0; transform: none; }
+  .yg-pace.flip-l::after { left: 0; transform: none; }
+  .yg-sub { margin-top: 22px; font-size: .84rem; color: var(--text-secondary); line-height: 1.45; }
+  .yg-sub b { color: var(--text); font-weight: 600; }
+  .yg-progress-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: .84rem; color: var(--text-secondary); }
+  .yg-progress-row input { width: 130px; flex: none; }
+  .yg-empty { padding: 18px 4px 4px; color: var(--text-secondary); font-size: .9rem; }
+  .yg-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .yg-form { margin-top: 14px; padding: 14px; border-radius: 12px; border: 1px dashed var(--border); background: rgba(255,255,255,.02); }
+  .yg-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+  .yg-form-grid label { display: flex; flex-direction: column; gap: 5px; font-size: .8rem; color: var(--text-secondary); min-width: 0; }
+  .yg-opt { opacity: .75; }
+  .yg-auto-note { margin-top: 10px; font-size: .8rem; color: var(--text-secondary); }
+  .yg-form-msg { font-size: .82rem; color: var(--danger-fg); }
+  @media (max-width: 640px) {
+    .yg-head h2 { flex: 1 1 100%; }
+    .yg-name { flex: 1 1 100%; }
+    .yg-tools { margin-left: auto; }
+    .yg-form-grid { grid-template-columns: minmax(0, 1fr); }
+    .yg-actual { font-size: 1.55rem; }
+    .yg-goal { padding: 12px 13px; }
+  }
+
   /* ---- Daily call goal (EOS tab + Dialer strip) ---- */
   .goal-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .goal-head h2 { margin: 0; flex: 1; min-width: 0; }
@@ -4282,7 +4335,42 @@
 
 <section id="eosSection" style="display:none">
   <h1>EOS &amp; Rocks</h1>
-  <p class="sub">Your daily call checklist (any day you come up short stacks onto the next), plus a step-by-step waterfall to-do list.</p>
+  <p class="sub">Your goals for the year, your daily call checklist (any day you come up short stacks onto the next), plus a step-by-step waterfall to-do list.</p>
+
+  <div class="card" id="yearGoalsCard" style="margin-bottom:22px">
+    <div class="yg-head">
+      <h2>🎯 Year Goals</h2>
+      <select id="ygYearSelect" class="yg-year" aria-label="Which year's goals"></select>
+      <button type="button" class="goal-icon-btn" id="ygAddBtn">＋ Add goal</button>
+    </div>
+    <div class="yg-year-line" id="ygYearLine"></div>
+    <div class="yg-form" id="ygForm" style="display:none">
+      <div class="yg-form-grid">
+        <label>What are you tracking?
+          <select id="ygMetric"></select>
+        </label>
+        <label id="ygTitleWrap"><span>Name <span class="yg-opt" id="ygTitleOpt">(optional)</span></span>
+          <input type="text" id="ygTitle" maxlength="120" placeholder="e.g. Make my best year yet">
+        </label>
+        <label><span>Goal for <span id="ygFormYear"></span></span>
+          <input type="text" id="ygTarget" inputmode="decimal" placeholder="250,000">
+        </label>
+        <label id="ygUnitWrap"><span>Counted in <span class="yg-opt">(optional — type $ for money)</span></span>
+          <input type="text" id="ygUnit" maxlength="30" placeholder="e.g. listings, $, books">
+        </label>
+        <label id="ygProgressWrap">Done so far
+          <input type="text" id="ygProgress" inputmode="decimal" placeholder="0">
+        </label>
+      </div>
+      <div class="yg-auto-note" id="ygAutoNote"></div>
+      <div class="row" style="gap:8px; align-items:center; margin-top:10px">
+        <button type="button" class="small" id="ygSaveBtn">Save goal</button>
+        <button type="button" class="small ghost" id="ygCancelBtn">Cancel</button>
+        <span class="yg-form-msg" id="ygFormMsg"></span>
+      </div>
+    </div>
+    <div class="yg-list" id="ygList"></div>
+  </div>
 
   <div class="card" id="callGoalCard" style="margin-bottom:22px">
     <div class="goal-head">
@@ -10057,12 +10145,12 @@ document.getElementById('dciCallHistoryLink').addEventListener('click', (e) => {
 // retried for up to about two minutes instead of failing straight away, and
 // onWait(text) can show that it's still trying. Any other answer comes back
 // at once with the server's own reason in .error (build order #256).
-async function postJsonPatiently(url, body, onWait) {
+async function postJsonPatiently(url, body, onWait, method) {
   const started = Date.now();
   for (let attempt = 1; ; attempt++) {
     let res = null;
     try {
-      res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      res = await fetch(url, { method: method || 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     } catch (e) { res = null; }
     let data = null;
     if (res) { try { data = await res.json(); } catch (e) { data = null; } }
@@ -15831,12 +15919,264 @@ const waterfallAddBtn = document.getElementById('waterfallAddBtn');
 let eosLoaded = false;
 
 async function initEosTab() {
+  loadYearGoals();
   refreshCallGoal();
   loadScorecard(scWeek);
   if (!eosLoaded) {
     eosLoaded = true;
     await loadWaterfallItems();
   }
+}
+
+/* ===================== Year goals ===================== */
+// A goal for a calendar year with a progress bar. Every kind except "My own
+// goal" is counted by the server from URTO's own data (commissions, closings,
+// Dialer calls...), so the bar moves by itself; the white tick on the bar is
+// where Mario should be by today to finish on time.
+let ygData = null;
+let ygYear = null;          // null = let the server pick (this year, or next year in December)
+let ygEditing = null;       // goal id being edited, 'new', or null
+let ygLoadToken = 0;
+const ygList = document.getElementById('ygList');
+const ygForm = document.getElementById('ygForm');
+const YG_METRIC_HINTS = {
+  commission: 'Counts the commission on every deal in the Commission Tracker that closed this year.',
+  volume: 'Adds up the sale/rent price of every Commission Tracker deal that closed this year.',
+  closings: 'Counts closings from the Commission Tracker and Transaction Manager (a deal in both counts once).',
+  calls: 'Counts every call you place from the URTO Dialer.',
+  appointments: 'Counts Dialer calls you marked "Appointment set".',
+  new_clients: 'Counts clients added to your CRM this year.',
+  manual: 'Anything else — you move the bar yourself as you go.',
+};
+const YG_METRIC_ICON = { commission: '💰', volume: '🏠', closings: '🔑', calls: '📞', appointments: '📅', new_clients: '👥', manual: '🎯' };
+
+function ygFmt(n, money, unit) {
+  const v = Number(n) || 0;
+  if (money) return '$' + v.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  const s = v.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  return unit && unit !== '$' ? `${s} ${unit}` : s;
+}
+function ygNum(raw) { return String(raw || '').replace(/[$,\s]/g, ''); }
+
+async function loadYearGoals(year) {
+  if (year !== undefined) ygYear = year;
+  const tok = ++ygLoadToken;
+  try {
+    const res = await fetch('/api/crm/year_goals' + (ygYear ? `?year=${ygYear}` : ''));
+    const data = await res.json().catch(() => null);
+    if (tok !== ygLoadToken || !res.ok || !data || data.error) return;
+    ygData = data;
+    ygYear = data.year;
+    renderYearGoals();
+  } catch (e) { /* keep what's shown */ }
+}
+
+function renderYearGoals() {
+  const d = ygData;
+  if (!d) return;
+  const sel = document.getElementById('ygYearSelect');
+  sel.innerHTML = d.years.map(y => `<option value="${y}"${y === d.year ? ' selected' : ''}>${y}</option>`).join('');
+  const line = document.getElementById('ygYearLine');
+  if (d.day_of_year) {
+    const pct = Math.round(d.day_of_year / d.days_in_year * 100);
+    line.innerHTML = `<span>Day <b>${d.day_of_year}</b> of ${d.days_in_year}</span><div class="yg-year-track" title="${pct}% of ${d.year} is behind you"><div style="width:${pct}%"></div></div><span>${d.days_in_year - d.day_of_year} days left in ${d.year}</span>`;
+  } else if (d.days_until_start) {
+    line.innerHTML = `<span>${d.year} starts in <b>${d.days_until_start}</b> day${d.days_until_start === 1 ? '' : 's'} — set your goals now and they'll start counting Jan 1.</span>`;
+  } else {
+    line.innerHTML = `<span>${d.year} is over — here's how it went.</span>`;
+  }
+  if (!d.goals.length) {
+    const quick = ['commission', 'closings', 'volume', 'calls', 'manual'].map(k => {
+      const m = d.metrics.find(x => x.key === k);
+      return m ? `<button type="button" class="small ghost" data-quick="${k}">${YG_METRIC_ICON[k]} ${escapeHtml(m.label)}</button>` : '';
+    }).join('');
+    ygList.innerHTML = `<div class="yg-empty">No goals for ${d.year} yet. What do you want ${d.year} to look like?<div class="yg-quick">${quick}</div></div>`;
+    return;
+  }
+  ygList.innerHTML = d.goals.map(ygGoalHtml).join('');
+}
+
+function ygGoalHtml(g) {
+  const name = g.title || g.metric_label;
+  const kind = !g.auto ? `${YG_METRIC_ICON.manual} My own goal`
+    : g.title ? `${YG_METRIC_ICON[g.metric] || ''} ${g.metric_label} · counted automatically`
+    : `${YG_METRIC_ICON[g.metric] || ''} Counted automatically`;
+  const chip = {
+    hit: '🎉 Goal hit', ahead: '▲ Ahead of pace', behind: '▼ Behind pace',
+    not_started: 'Starts Jan 1', missed: 'Missed',
+  }[g.status] || '';
+  const fillPct = Math.min(100, g.pct);
+  const unit = g.auto ? '' : (g.unit || '');
+  const f = (n) => ygFmt(n, g.money, unit);
+  let sub = '';
+  if (g.status === 'hit') {
+    const over = g.actual - g.target;
+    sub = over > 0 ? `You beat it by <b>${f(over)}</b>.` : 'Right on the number.';
+  } else if (g.phase === 'past') {
+    sub = `Finished ${f(g.remaining)} short.`;
+  } else {
+    const parts = [`<b>${f(g.remaining)}</b> to go`];
+    if (g.phase === 'current' && g.days_left <= 31) {
+      parts.push(g.workdays_left
+        ? `about <b>${g.money ? f(Math.ceil(g.per_workday)) : ygFmt(Math.ceil(g.per_workday * 10) / 10, false, unit)}</b> a workday for the ${g.workdays_left} workday${g.workdays_left === 1 ? '' : 's'} left`
+        : `${g.days_left} day${g.days_left === 1 ? '' : 's'} left`);
+    } else if (g.per_month !== null && g.per_month !== undefined) {
+      const perWd = g.per_workday;
+      const small = !g.money && perWd !== null && perWd !== undefined;
+      parts.push(small && perWd >= 1
+        ? `about <b>${ygFmt(Math.ceil(perWd), false, unit)}</b> every workday (${f(Math.ceil(g.per_month))} a month)`
+        : `about <b>${f(Math.ceil(g.per_month))}</b> a month` + (g.money && perWd ? ` (${f(Math.ceil(perWd))} a workday)` : ''));
+    }
+    if (g.phase === 'current') {
+      const diff = Math.abs(g.ahead_by);
+      parts.push(g.ahead_by >= 0
+        ? `${f(diff)} ahead of where you need to be today`
+        : `${f(diff)} behind where you need to be today (${f(g.expected)})`);
+    }
+    sub = parts.join(' · ');
+  }
+  const pace = g.phase === 'current' && g.status !== 'hit'
+    ? `<div class="yg-pace${g.expected_pct > 85 ? ' flip' : g.expected_pct < 12 ? ' flip-l' : ''}" style="left:${g.expected_pct}%" data-label="Today's pace"></div>` : '';
+  const progress = g.auto ? '' : `
+    <div class="yg-progress-row">
+      Done so far:
+      <input type="text" inputmode="decimal" class="yg-progress-input" data-id="${g.id}" value="${g.actual}" aria-label="Done so far">
+      <button type="button" class="small" data-act="progress" data-id="${g.id}">Update</button>
+      <span class="yg-progress-msg" data-id="${g.id}"></span>
+    </div>`;
+  return `<div class="yg-goal ${g.status}" data-id="${g.id}">
+    <div class="yg-top">
+      <div class="yg-name"><b>${escapeHtml(name)}</b><span>${kind}</span></div>
+      <span class="yg-chip ${g.status}">${chip}</span>
+      <div class="yg-tools">
+        <button type="button" data-act="edit" data-id="${g.id}" title="Edit this goal" aria-label="Edit this goal">✏️</button>
+        <button type="button" data-act="delete" data-id="${g.id}" title="Remove this goal" aria-label="Remove this goal">🗑</button>
+      </div>
+    </div>
+    <div class="yg-nums">
+      <span class="yg-actual">${f(g.actual)}</span>
+      <span class="yg-of">of ${f(g.target)}</span>
+      <span class="yg-pct">${Math.round(g.pct)}%</span>
+    </div>
+    <div class="goal-bar yg-bar"><div class="goal-bar-fill${g.status === 'hit' ? ' done' : ''}" style="width:${fillPct}%"></div>${pace}</div>
+    <div class="yg-sub">${sub}</div>${progress}
+  </div>`;
+}
+
+function ygSyncFormFields() {
+  const metric = document.getElementById('ygMetric').value;
+  const manual = metric === 'manual';
+  document.getElementById('ygUnitWrap').style.display = manual ? '' : 'none';
+  document.getElementById('ygProgressWrap').style.display = manual ? '' : 'none';
+  document.getElementById('ygTitleOpt').textContent = manual ? '' : '(optional)';
+  const m = (ygData && ygData.metrics || []).find(x => x.key === metric);
+  document.getElementById('ygTitle').placeholder = manual ? 'e.g. Buy my first rental property' : (m ? m.label : '');
+  document.getElementById('ygTarget').placeholder = (m && m.money) ? '250,000' : manual ? '3' : '50';
+  document.getElementById('ygAutoNote').textContent = YG_METRIC_HINTS[metric] || '';
+}
+
+function openYgForm(goal, metric) {
+  if (!ygData) return;
+  ygEditing = goal ? goal.id : 'new';
+  const sel = document.getElementById('ygMetric');
+  sel.innerHTML = ygData.metrics.map(m => `<option value="${m.key}">${YG_METRIC_ICON[m.key] || ''} ${escapeHtml(m.label)}</option>`).join('');
+  sel.value = goal ? goal.metric : (metric || 'commission');
+  document.getElementById('ygTitle').value = goal ? (goal.title || '') : '';
+  document.getElementById('ygTarget').value = goal ? Number(goal.target).toLocaleString(undefined, { maximumFractionDigits: 2 }) : '';
+  document.getElementById('ygUnit').value = goal ? (goal.unit || '') : '';
+  document.getElementById('ygProgress').value = goal && !goal.auto ? goal.actual : '';
+  document.getElementById('ygFormYear').textContent = goal ? goal.year : ygData.year;
+  document.getElementById('ygFormMsg').textContent = '';
+  document.getElementById('ygSaveBtn').textContent = goal ? 'Save changes' : 'Save goal';
+  ygSyncFormFields();
+  ygForm.style.display = '';
+  document.getElementById('ygAddBtn').classList.add('open');
+  document.getElementById(goal || metric === 'manual' ? 'ygTitle' : 'ygTarget').focus();
+}
+function closeYgForm() {
+  ygEditing = null;
+  ygForm.style.display = 'none';
+  document.getElementById('ygAddBtn').classList.remove('open');
+}
+
+async function saveYgForm() {
+  const btn = document.getElementById('ygSaveBtn');
+  const msg = document.getElementById('ygFormMsg');
+  if (btn.disabled) return;
+  const metric = document.getElementById('ygMetric').value;
+  const body = {
+    metric,
+    title: document.getElementById('ygTitle').value.trim(),
+    target: ygNum(document.getElementById('ygTarget').value),
+  };
+  if (metric === 'manual') {
+    body.unit = document.getElementById('ygUnit').value.trim();
+    body.progress = ygNum(document.getElementById('ygProgress').value) || '0';
+    if (!body.title) { msg.textContent = 'Give your goal a name.'; return; }
+  } else body.unit = '';
+  if (!body.target || !(Number(body.target) > 0)) { msg.textContent = 'Enter the number you want to hit.'; return; }
+  const isNew = ygEditing === 'new';
+  if (isNew) body.year = ygData.year;
+  btn.disabled = true; btn.textContent = 'Saving…'; msg.textContent = '';
+  const r = await postJsonPatiently(isNew ? '/api/crm/year_goals' : `/api/crm/year_goals/${ygEditing}`, body,
+    (w) => { msg.textContent = w; }, isNew ? 'POST' : 'PUT');
+  btn.disabled = false; btn.textContent = isNew ? 'Save goal' : 'Save changes';
+  if (!r.ok) { msg.textContent = `Couldn't save — ${r.error}.`; return; }
+  closeYgForm();
+  await loadYearGoals(r.data && r.data.year ? r.data.year : ygYear);
+}
+
+document.getElementById('ygAddBtn').addEventListener('click', () => {
+  if (ygForm.style.display !== 'none' && ygEditing === 'new') closeYgForm(); else openYgForm(null);
+});
+document.getElementById('ygCancelBtn').addEventListener('click', closeYgForm);
+document.getElementById('ygSaveBtn').addEventListener('click', saveYgForm);
+document.getElementById('ygMetric').addEventListener('change', ygSyncFormFields);
+ygForm.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); saveYgForm(); }
+  if (e.key === 'Escape') closeYgForm();
+});
+document.getElementById('ygYearSelect').addEventListener('change', (e) => {
+  closeYgForm();
+  loadYearGoals(Number(e.target.value));
+});
+ygList.addEventListener('click', async (e) => {
+  const quick = e.target.closest('[data-quick]');
+  if (quick) { openYgForm(null, quick.dataset.quick); return; }
+  const b = e.target.closest('button[data-act]');
+  if (!b || !ygData) return;
+  const id = Number(b.dataset.id);
+  const g = ygData.goals.find(x => x.id === id);
+  if (!g) return;
+  if (b.dataset.act === 'edit') { openYgForm(g); return; }
+  if (b.dataset.act === 'delete') {
+    if (!confirm(`Remove the goal "${g.title || g.metric_label}" for ${g.year}?`)) return;
+    try {
+      const res = await fetch(`/api/crm/year_goals/${id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+    } catch (err) { alert(`Couldn't remove that goal — ${err.message}. Nothing was changed.`); return; }
+    if (ygEditing === id) closeYgForm();
+    loadYearGoals();
+    return;
+  }
+  if (b.dataset.act === 'progress') await ygSaveProgress(id);
+});
+ygList.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.classList.contains('yg-progress-input')) { e.preventDefault(); ygSaveProgress(Number(e.target.dataset.id)); }
+});
+async function ygSaveProgress(id) {
+  const input = ygList.querySelector(`.yg-progress-input[data-id="${id}"]`);
+  const msg = ygList.querySelector(`.yg-progress-msg[data-id="${id}"]`);
+  const btn = ygList.querySelector(`button[data-act="progress"][data-id="${id}"]`);
+  if (!input || (btn && btn.disabled)) return;
+  const v = ygNum(input.value);
+  if (v === '' || !(Number(v) >= 0)) { if (msg) msg.textContent = 'Enter a number.'; return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  const r = await postJsonPatiently(`/api/crm/year_goals/${id}`, { progress: v }, (w) => { if (msg) msg.textContent = w; }, 'PUT');
+  if (btn) { btn.disabled = false; btn.textContent = 'Update'; }
+  if (!r.ok) { if (msg) msg.textContent = `Couldn't save — ${r.error}.`; return; }
+  loadYearGoals();
 }
 
 /* ===================== Daily call goal ===================== */

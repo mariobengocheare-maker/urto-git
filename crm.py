@@ -945,6 +945,7 @@ def _write_full_data_export(backup_dir: Path):
         "skiptrace_results": [dict(r) for r in conn.execute("SELECT * FROM skiptrace_results ORDER BY id").fetchall()],
         "lead_tier_moves": [dict(r) for r in conn.execute("SELECT * FROM lead_tier_moves ORDER BY id").fetchall()],
         "whiteboard_notes": [dict(r) for r in conn.execute("SELECT * FROM whiteboard_notes ORDER BY id").fetchall()],
+        "year_goals": [dict(r) for r in conn.execute("SELECT * FROM year_goals ORDER BY year, sort_order, id").fetchall()],
         "activity_log": [dict(r) for r in conn.execute("SELECT * FROM activity_log ORDER BY id").fetchall()],
     }
     conn.close()
@@ -998,7 +999,7 @@ def import_full_data_export(data: dict) -> dict:
         "clients", "notes", "call_log", "dialer_calls", "contact_lists", "contact_list_members", "cre_units",
         "chess_pieces", "events", "document_types", "transactions", "transaction_documents",
         "lookup_stats", "text_presets", "text_sequences", "text_sequence_sends", "commission_entries", "eos_rocks", "waterfall_items",
-        "showing_days", "showing_stops", "skiptrace_results", "weekly_scorecards", "no_work_days", "deleted_clients", "trash", "lead_tier_moves", "whiteboard_notes", "activity_log",
+        "showing_days", "showing_stops", "skiptrace_results", "weekly_scorecards", "no_work_days", "deleted_clients", "trash", "lead_tier_moves", "whiteboard_notes", "year_goals", "activity_log",
     ]
     counts = {}
     try:
@@ -2649,6 +2650,24 @@ def init_db():
             rot REAL NOT NULL DEFAULT 0,
             done_at TEXT,
             erased_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+    """)
+    # Year goals (EOS tab, build order #266): a goal for a calendar year with
+    # a target. metric says what counts toward it -- one of YEAR_GOAL_METRICS;
+    # every metric but 'manual' is counted live from URTO's own data, and
+    # progress is only used for 'manual' goals (Mario updates those himself).
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS year_goals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            year INTEGER NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            metric TEXT NOT NULL DEFAULT 'manual',
+            target REAL NOT NULL,
+            progress REAL NOT NULL DEFAULT 0,
+            unit TEXT NOT NULL DEFAULT '',
+            sort_order INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         )
@@ -6519,6 +6538,271 @@ def unerase_whiteboard_notes(note_ids) -> int:
     conn.close()
     on_data_changed("whiteboard erase undone", f"{len(ids)} note{'s' if len(ids) != 1 else ''}")
     return len(ids)
+
+
+# ===================== Year goals (EOS tab) =====================
+# Mario: "the idea of a GOAL for a year and a progress tracker. Like i can make
+# my 2027 year goal something and there will be a progress bar." Each goal is a
+# target for one calendar year. Every metric except 'manual' is counted live
+# from URTO's own data, so the bar moves by itself as he closes deals and makes
+# calls; a 'manual' goal is anything else, and he moves it himself.
+
+YEAR_GOAL_METRICS = {
+    "commission":   {"label": "Commission earned", "money": True},
+    "volume":       {"label": "Sales volume", "money": True},
+    "closings":     {"label": "Closings"},
+    "calls":        {"label": "Calls made"},
+    "appointments": {"label": "Appointments set"},
+    "new_clients":  {"label": "New clients added"},
+    "manual":       {"label": "My own goal"},
+}
+
+
+def _year_goal_actuals(conn, year: int) -> dict:
+    """What URTO has counted toward each automatic metric in `year`. Uses the
+    same rules as the weekly scorecard (closings de-duplicated across the
+    Commission Tracker and Transaction Manager, calls only from the day the
+    call tracker started)."""
+    start, end = date(year, 1, 1), date(year, 12, 31)
+    sv = _scorecard_values(conn, start, end)
+    s, e = start.isoformat(), end.isoformat()
+    calls_from = max(s, CALL_TRACKER_INCEPTION)
+    calls = conn.execute(
+        "SELECT outcome FROM dialer_calls WHERE call_date BETWEEN ? AND ?", (calls_from, e)).fetchall()
+    f = _funnel([dict(r) for r in calls])
+    volume = conn.execute(
+        "SELECT COALESCE(SUM(sale_price), 0) FROM commission_entries "
+        "WHERE closed_date IS NOT NULL AND substr(closed_date, 1, 10) BETWEEN ? AND ?", (s, e)
+    ).fetchone()[0]
+    return {
+        "commission": round(float(sv["commission"] or 0), 2),
+        "volume": round(float(volume or 0), 2),
+        "closings": sv["closings"],
+        "calls": f["dials"],
+        "appointments": f["appointments"],
+        "new_clients": sv["new_clients"],
+    }
+
+
+def _workdays_between(start, end) -> int:
+    """Mon-Fri days from start to end, both included."""
+    if end < start:
+        return 0
+    n, day = 0, start
+    while day <= end:
+        if day.weekday() < 5:
+            n += 1
+        day += timedelta(days=1)
+    return n
+
+
+def _year_goal_view(row, actuals: dict, year: int, today) -> dict:
+    g = dict(row)
+    metric = g["metric"] if g["metric"] in YEAR_GOAL_METRICS else "manual"
+    info = YEAR_GOAL_METRICS[metric]
+    target = float(g["target"] or 0)
+    actual = float(g["progress"] or 0) if metric == "manual" else float(actuals.get(metric, 0) or 0)
+    start, end = date(year, 1, 1), date(year, 12, 31)
+    total_days = (end - start).days + 1
+    if year < today.year:
+        phase, elapsed = "past", 1.0
+    elif year > today.year:
+        phase, elapsed = "future", 0.0
+    else:
+        phase, elapsed = "current", ((today - start).days + 1) / total_days
+    expected = target * elapsed
+    remaining = max(0.0, target - actual)
+    from_day = start if phase == "future" else today
+    days_left = 0 if phase == "past" else (end - from_day).days + 1
+    months_left = max(days_left / (total_days / 12.0), 1.0) if days_left else 0
+    workdays_left = 0 if phase == "past" else _workdays_between(from_day, end)
+    if target > 0 and actual >= target:
+        status = "hit"
+    elif phase == "future":
+        status = "not_started"
+    elif phase == "past":
+        status = "missed"
+    elif actual >= expected:
+        status = "ahead"
+    else:
+        status = "behind"
+    g.update({
+        "metric": metric,
+        "metric_label": info["label"],
+        "auto": metric != "manual",
+        "money": bool(info.get("money")) or (metric == "manual" and (g.get("unit") or "").strip() == "$"),
+        "actual": round(actual, 2),
+        "pct": round(actual / target * 100, 1) if target > 0 else 0.0,
+        "expected": round(expected, 2),
+        "expected_pct": round(elapsed * 100, 1),
+        "remaining": round(remaining, 2),
+        "ahead_by": round(actual - expected, 2),
+        "per_month": round(remaining / months_left, 2) if months_left else None,
+        "per_workday": round(remaining / workdays_left, 2) if workdays_left else None,
+        "days_left": days_left,
+        "workdays_left": workdays_left,
+        "status": status,
+        "phase": phase,
+    })
+    return g
+
+
+def _default_goal_year(conn, today) -> int:
+    """This year -- except in December with no goals set for it yet, when
+    it's next year (that's when a new year's goals get written)."""
+    has_this = conn.execute("SELECT 1 FROM year_goals WHERE year = ? LIMIT 1", (today.year,)).fetchone()
+    if today.month == 12 and not has_this:
+        return today.year + 1
+    return today.year
+
+
+def list_year_goals(year=None) -> dict:
+    today = _today()
+    conn = get_conn()
+    try:
+        year = int(year) if year not in (None, "") else _default_goal_year(conn, today)
+    except (TypeError, ValueError):
+        year = _default_goal_year(conn, today)
+    rows = conn.execute(
+        "SELECT * FROM year_goals WHERE year = ? ORDER BY sort_order, id", (year,)).fetchall()
+    actuals = _year_goal_actuals(conn, year) if rows else {}
+    years = sorted({r[0] for r in conn.execute("SELECT DISTINCT year FROM year_goals").fetchall()}
+                   | {today.year, today.year + 1, year})
+    conn.close()
+    start = date(year, 1, 1)
+    total_days = (date(year, 12, 31) - start).days + 1
+    return {
+        "year": year,
+        "today": today.isoformat(),
+        "years": years,
+        "day_of_year": (today - start).days + 1 if year == today.year else None,
+        "days_in_year": total_days,
+        "days_until_start": (start - today).days if year > today.year else None,
+        "metrics": [{"key": k, "label": v["label"], "money": bool(v.get("money"))} for k, v in YEAR_GOAL_METRICS.items()],
+        "goals": [_year_goal_view(r, actuals, year, today) for r in rows],
+    }
+
+
+def _clean_goal_number(v, what: str, allow_zero=False) -> float:
+    try:
+        n = float(str(v).replace(",", "").replace("$", "").strip())
+    except (TypeError, ValueError):
+        raise ValueError(f"Enter a number for the {what}.")
+    if n != n or n < 0 or (n == 0 and not allow_zero):
+        raise ValueError(f"The {what} has to be more than 0." if not allow_zero else f"The {what} can't be negative.")
+    if n > 1e12:
+        raise ValueError(f"That {what} is too big.")
+    return round(n, 2)
+
+
+def _year_goal_row(goal_id) -> dict:
+    today = _today()
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM year_goals WHERE id = ?", (goal_id,)).fetchone()
+    if not row:
+        conn.close()
+        return None
+    view = _year_goal_view(row, _year_goal_actuals(conn, row["year"]), row["year"], today)
+    conn.close()
+    return view
+
+
+def create_year_goal(year, metric, target, title="", unit="", progress=0) -> dict:
+    try:
+        year = int(year)
+    except (TypeError, ValueError):
+        raise ValueError("Pick a year for this goal.")
+    if not 2000 <= year <= 2100:
+        raise ValueError("Pick a year between 2000 and 2100.")
+    metric = (metric or "manual").strip()
+    if metric not in YEAR_GOAL_METRICS:
+        raise ValueError("Pick what this goal tracks.")
+    target = _clean_goal_number(target, "goal")
+    title = (title or "").strip()[:120]
+    if metric == "manual" and not title:
+        raise ValueError("Give your goal a name.")
+    unit = (unit or "").strip()[:30] if metric == "manual" else ""
+    progress = _clean_goal_number(progress or 0, "progress", allow_zero=True) if metric == "manual" else 0
+    now = _now().isoformat(timespec="seconds")
+    conn = get_conn()
+    order = conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM year_goals WHERE year = ?", (year,)).fetchone()[0]
+    cur = conn.execute(
+        """INSERT INTO year_goals (year, title, metric, target, progress, unit, sort_order, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (year, title, metric, target, progress, unit, order, now, now))
+    conn.commit()
+    goal_id = cur.lastrowid
+    conn.close()
+    on_data_changed("year goal set", f"{year}: {title or YEAR_GOAL_METRICS[metric]['label']} ({target:,.0f})")
+    return _year_goal_row(goal_id)
+
+
+def update_year_goal(goal_id, title=None, metric=None, target=None, unit=None, progress=None) -> dict:
+    """Changes only what's given."""
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM year_goals WHERE id = ?", (goal_id,)).fetchone()
+    if not row:
+        conn.close()
+        return None
+    new_metric = row["metric"]
+    sets, vals = [], []
+    if metric is not None:
+        metric = metric.strip()
+        if metric not in YEAR_GOAL_METRICS:
+            conn.close()
+            raise ValueError("Pick what this goal tracks.")
+        new_metric = metric
+        sets.append("metric = ?"); vals.append(metric)
+    if title is not None:
+        title = title.strip()[:120]
+        if new_metric == "manual" and not title:
+            conn.close()
+            raise ValueError("Give your goal a name.")
+        sets.append("title = ?"); vals.append(title)
+    elif new_metric == "manual" and not (row["title"] or "").strip():
+        conn.close()
+        raise ValueError("Give your goal a name.")
+    if target is not None:
+        try:
+            t = _clean_goal_number(target, "goal")
+        except ValueError:
+            conn.close()
+            raise
+        sets.append("target = ?"); vals.append(t)
+    if unit is not None:
+        sets.append("unit = ?"); vals.append(unit.strip()[:30] if new_metric == "manual" else "")
+    if progress is not None:
+        try:
+            p = _clean_goal_number(progress, "progress", allow_zero=True)
+        except ValueError:
+            conn.close()
+            raise
+        sets.append("progress = ?"); vals.append(p)
+    if sets:
+        sets.append("updated_at = ?"); vals.append(_now().isoformat(timespec="seconds"))
+        conn.execute(f"UPDATE year_goals SET {', '.join(sets)} WHERE id = ?", (*vals, goal_id))
+        conn.commit()
+    row = conn.execute("SELECT * FROM year_goals WHERE id = ?", (goal_id,)).fetchone()
+    conn.close()
+    if sets:
+        name = row["title"] or YEAR_GOAL_METRICS.get(row["metric"], {}).get("label", "goal")
+        what = "year goal progress" if (progress is not None and title is None and target is None and metric is None) else "year goal edited"
+        on_data_changed(what, f"{row['year']}: {name}")
+    return _year_goal_row(goal_id)
+
+
+def delete_year_goal(goal_id) -> bool:
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM year_goals WHERE id = ?", (goal_id,)).fetchone()
+    if not row:
+        conn.close()
+        return False
+    conn.execute("DELETE FROM year_goals WHERE id = ?", (goal_id,))
+    conn.commit()
+    conn.close()
+    name = row["title"] or YEAR_GOAL_METRICS.get(row["metric"], {}).get("label", "goal")
+    on_data_changed("year goal removed", f"{row['year']}: {name}")
+    return True
 
 
 # ===================== Daily call goal =====================

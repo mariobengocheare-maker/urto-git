@@ -60,7 +60,7 @@ SEG_TABLE = {
     "document_types": "document_types", "notes": "notes", "text_presets": "text_presets",
     "transaction_documents": "transaction_documents", "skiptrace_results": "skiptrace_results",
     "dialer_calls": "dialer_calls", "sequences": "text_sequences", "sends": "text_sequence_sends",
-    "whiteboard": "whiteboard_notes",
+    "whiteboard": "whiteboard_notes", "year_goals": "year_goals",
 }
 # Body keys that carry ids.
 BODY_KEY_TABLE = {
@@ -290,7 +290,7 @@ def _create_table(method: str, path: str):
     if last in ("clients", "contact_lists", "events", "cre_units", "showing_days", "stops",
                 "commission_entries", "waterfall_items", "pieces", "transactions",
                 "document_types", "notes", "text_presets", "dialer_calls",
-                "sequences", "sends", "whiteboard"):
+                "sequences", "sends", "whiteboard", "year_goals"):
         return SEG_TABLE[last]
     return None
 

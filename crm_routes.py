@@ -1208,6 +1208,45 @@ def whiteboard_unerase():
     return jsonify({"restored": crm.unerase_whiteboard_notes(data.get("whiteboard_ids"))})
 
 
+# ===================== Year goals =====================
+
+@crm_bp.route("/api/crm/year_goals", methods=["GET"])
+def year_goals_list():
+    return jsonify(crm.list_year_goals(request.args.get("year")))
+
+
+@crm_bp.route("/api/crm/year_goals", methods=["POST"])
+def year_goals_add():
+    data = request.get_json(force=True) or {}
+    try:
+        return jsonify(crm.create_year_goal(
+            data.get("year"), data.get("metric"), data.get("target"),
+            title=data.get("title") or "", unit=data.get("unit") or "", progress=data.get("progress") or 0))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@crm_bp.route("/api/crm/year_goals/<int:goal_id>", methods=["PUT"])
+def year_goals_update(goal_id):
+    data = request.get_json(force=True) or {}
+    try:
+        goal = crm.update_year_goal(
+            goal_id, title=data.get("title"), metric=data.get("metric"), target=data.get("target"),
+            unit=data.get("unit"), progress=data.get("progress"))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    if not goal:
+        abort(404)
+    return jsonify(goal)
+
+
+@crm_bp.route("/api/crm/year_goals/<int:goal_id>", methods=["DELETE"])
+def year_goals_delete(goal_id):
+    if not crm.delete_year_goal(goal_id):
+        abort(404)
+    return jsonify({"ok": True})
+
+
 # ===================== Waterfall to-do =====================
 
 @crm_bp.route("/api/crm/waterfall_items", methods=["GET"])

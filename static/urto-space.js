@@ -47,7 +47,7 @@ const ALL_SECTIONS = [
   { key: 'map', name: 'Market Map', kicker: 'Your market', desc: 'Every client, closing and community on the map.', ring: 1 },
   { key: 'txn', name: 'Transactions', kicker: 'Deals', desc: 'Every document from listing to closing.', ring: 0 },
   { key: 'showing', name: 'ShowingDay', kicker: 'Route planner', desc: 'The fastest route through a day of showings.', ring: 1 },
-  { key: 'eos', name: 'EOS & Rocks', kicker: 'Accountability', desc: 'Daily calls, the scorecard and your streak.', ring: 0 },
+  { key: 'eos', name: 'EOS & Rocks', kicker: 'Accountability', desc: 'Year goals, daily calls, the scorecard and your streak.', ring: 0 },
   { key: 'whiteboard', name: 'Whiteboard', kicker: 'Notes to self', desc: 'Everything you need to remember, in marker.', ring: 1 },
   { key: 'commission', name: 'Commissions', kicker: 'Earnings', desc: 'Every closing and what it paid you.', ring: 0 },
 ];

@@ -77,7 +77,7 @@
     map: ['Miami-Dade', 'Broward', 'The Keys', 'Communities', 'Closed deals', 'Your market'],
     txn: ['Listings', 'Under contract', 'Documents', 'Closings', 'Chessboard', 'Signed'],
     showing: ['Showings', 'Best route', 'Drive time', 'Lunch break', 'On time', 'Every stop'],
-    eos: ['Daily calls', 'Scorecard', 'Streaks', 'Waterfall', 'Accountability', 'Every day'],
+    eos: ['Year goals', 'Daily calls', 'Scorecard', 'Streaks', 'Waterfall', 'Accountability'],
     whiteboard: ['Remember', 'To do', 'Check it off', 'Wipe it clean', 'Write it down'],
     commission: ['Earnings', 'Gross sales', 'Closings', 'The 90% split', 'Represented', 'Paid'],
   };
