@@ -1753,6 +1753,7 @@
   .lt-btn.ink:hover:not(:disabled) { background: linear-gradient(110deg, var(--c, #a78bfa), var(--c2, #e879f9)); filter: brightness(1.08); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 14px 34px -8px var(--c, #a78bfa); }
   .lt-panel-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 0 0 18px; }
   .lt-panel-tools input { flex: 1; min-width: 160px; border-radius: 999px !important; padding: 10px 18px; }
+  .lt-panel-tools .lt-sort { flex: none; width: auto; min-width: 0; border-radius: 999px !important; padding: 9px 30px 9px 14px; font-size: .85rem; cursor: pointer; }
   .lt-edit { display: none; padding: 18px 26px 0; }
   .lt-edit input, .lt-edit textarea { width: 100%; margin-bottom: 10px; display: block; }
 
@@ -1952,7 +1953,7 @@
   #ltPanel.stage .lt-panel-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 26px; position: relative; z-index: 1; }
   #ltPanel.stage .lt-add { margin: 12px 0 6px; }
   #ltPanel.stage .lt-panel-head { flex-wrap: wrap; row-gap: 14px; }
-  #ltPanel.stage .lt-panel-tools { flex: 0 1 500px; margin: 0; position: relative; z-index: 3; flex-wrap: nowrap; animation-delay: .12s; }
+  #ltPanel.stage .lt-panel-tools { flex: 0 1 640px; margin: 0; position: relative; z-index: 3; flex-wrap: nowrap; animation-delay: .12s; }
   #ltPanel.stage .lt-panel-tools input { min-width: 140px; background: rgba(255,255,255,.05); }
   #ltPanel.stage .lt-panel-tools .lt-btn { white-space: nowrap; }
   @media (max-width: 1240px) { #ltPanel.stage .lt-panel-tools { order: 9; flex: 1 1 100%; } }
@@ -2006,8 +2007,9 @@
     #ltPanel.stage .lt-close { width: 40px; height: 40px; }
     #ltPanel.stage .lt-panel-body { padding: 10px 14px 0; }
     #ltPanel.stage .lt-panel-tools { gap: 8px; flex-wrap: wrap; }
-    #ltPanel.stage .lt-panel-tools input { flex-basis: 100%; max-width: none; }
+    #ltPanel.stage .lt-panel-tools input { flex: 1 1 calc(100% - 136px); max-width: none; }
     #ltPanel.stage .lt-panel-tools .lt-btn { flex: 1; padding: 9px 10px; font-size: .8rem; }
+    #ltPanel.stage .lt-panel-tools .lt-sort { flex: 0 0 124px; font-size: .8rem; }
     #ltPanel.stage .lt-chips { margin: 0 -14px; }
     .os-label { padding: 2px 7px 3px; }
   }
@@ -3683,6 +3685,11 @@
         </div>
         <div class="lt-panel-tools">
           <input type="text" id="ltSearch" placeholder="Search this tier…">
+          <select id="ltSort" class="lt-sort" title="Sort this tier" aria-label="Sort this tier">
+            <option value="recent">Newest first</option>
+            <option value="az">A → Z</option>
+            <option value="za">Z → A</option>
+          </select>
           <button class="lt-btn add" type="button" id="ltAddBtn">＋ Add people</button>
           <button class="lt-btn ink" type="button" id="ltDialBtn">📞 Dial this tier</button>
         </div>
@@ -7892,6 +7899,10 @@ let ltTiers = [1, 2, 3, 4, 5].map(t => ({ tier: t, name: LT_DEFAULT_NAMES[t], de
 let ltTiersLoaded = null;
 let ltStats = { moved_up_30d: 0, moved_down_30d: 0, recent_moves: [] };
 let ltSelected = 1;
+// Sort order for a tier's people (newest in the tier first, A → Z or Z → A),
+// remembered on this browser and used for every tier.
+let ltSort = 'recent';
+try { const v = localStorage.getItem('urtoLtSort'); if (v === 'az' || v === 'za') ltSort = v; } catch (e) {}
 const ltAdd = { selected: new Set(), filter: 'all', open: false };   // the "+ Add people" picker
 let ltShowAll = false;
 let ltOrbField = null;
@@ -8091,13 +8102,22 @@ function ltPanelClients() {
       (c.name || '').toLowerCase().includes(q) || (c.address || '').toLowerCase().includes(q) ||
       (qDigits.length >= 3 && (c.phone || '').replace(/\D/g, '').includes(qDigits)));
   }
-  if (ltSelected === 5) {
-    list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-  } else {
-    list.sort((a, b) => String(b.lead_tier_changed_at || '').localeCompare(String(a.lead_tier_changed_at || '')) || (a.name || '').localeCompare(b.name || ''));
-  }
+  const byName = (a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+  if (ltSort === 'az') list.sort(byName);
+  else if (ltSort === 'za') list.sort((a, b) => byName(b, a));
+  else if (ltSelected === 5) list.sort(byName);
+  else list.sort((a, b) => String(b.lead_tier_changed_at || '').localeCompare(String(a.lead_tier_changed_at || '')) || byName(a, b));
   return list;
 }
+
+// The tier's sort menu (ltSort is declared next to ltSelected).
+document.getElementById('ltSort').value = ltSort;
+document.getElementById('ltSort').addEventListener('change', (e) => {
+  ltSort = e.target.value;
+  try { localStorage.setItem('urtoLtSort', ltSort); } catch (err) {}
+  ltShowAll = false;
+  ltRenderPanel();
+});
 
 function ltRenderPanel(flashId) {
   const t = ltSelected;
