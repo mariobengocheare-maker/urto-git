@@ -3229,10 +3229,20 @@ def list_clients() -> list:
     conn.commit()
     clients = [client_to_dict(d) for d in dicts]
     _attach_list_followups(conn, clients)
+    counts = _note_counts(conn)
+    for c in clients:
+        c["note_count"] = counts.get(c["id"], 0)
     conn.close()
     if repaired:
         on_data_changed("follow-up schedule self-healed")
     return clients
+
+
+def _note_counts(conn) -> dict:
+    """How many notes each client has (client id -> count), for sorting the
+    Dialer and Lead Tiers by notes (build order #267)."""
+    return {r[0]: r[1] for r in conn.execute(
+        "SELECT client_id, COUNT(*) FROM notes GROUP BY client_id").fetchall()}
 
 
 def get_client(client_id) -> dict:
@@ -3246,6 +3256,8 @@ def get_client(client_id) -> dict:
     conn.commit()
     client = client_to_dict(d)
     _attach_list_followups(conn, [client])
+    client["note_count"] = conn.execute(
+        "SELECT COUNT(*) FROM notes WHERE client_id = ?", (client_id,)).fetchone()[0]
     conn.close()
     if repaired:
         on_data_changed("follow-up schedule self-healed")
@@ -7182,9 +7194,23 @@ def get_last_called_map() -> dict:
                           "WHERE last_called_at IS NOT NULL AND last_called_at != ''").fetchall():
         keep(by_client, str(r["id"]), r["last_called_at"])
         keep(by_phone, _normalize_phone_key(r["phone"]), r["last_called_at"])
+    # Notes per CRM client, and the same count keyed by that client's phone
+    # number, so a dial entry the list hasn't matched to the CRM yet still
+    # sorts by its notes (build order #267).
+    notes_by_client, notes_by_phone = {}, {}
+    note_counts = _note_counts(conn)
+    for r in conn.execute("SELECT id, phone FROM clients").fetchall():
+        n = note_counts.get(r["id"], 0)
+        if not n:
+            continue
+        notes_by_client[str(r["id"])] = n
+        k = _normalize_phone_key(r["phone"])
+        if k:
+            notes_by_phone[k] = max(notes_by_phone.get(k, 0), n)
     conn.close()
     return {"by_phone": by_phone, "by_client": by_client,
-            "count_by_phone": count_by_phone, "count_by_client": count_by_client}
+            "count_by_phone": count_by_phone, "count_by_client": count_by_client,
+            "notes_by_client": notes_by_client, "notes_by_phone": notes_by_phone}
 
 
 def log_dialer_call(name: str = "", phone: str = "", client_id=None) -> dict:

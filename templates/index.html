@@ -2060,9 +2060,9 @@
     #ltPanel.stage .lt-close { width: 40px; height: 40px; }
     #ltPanel.stage .lt-panel-body { padding: 10px 14px 0; }
     #ltPanel.stage .lt-panel-tools { gap: 8px; flex-wrap: wrap; }
-    #ltPanel.stage .lt-panel-tools input { flex: 1 1 calc(100% - 136px); max-width: none; }
+    #ltPanel.stage .lt-panel-tools input { flex: 1 1 calc(100% - 160px); max-width: none; }
     #ltPanel.stage .lt-panel-tools .lt-btn { flex: 1; padding: 9px 10px; font-size: .8rem; }
-    #ltPanel.stage .lt-panel-tools .lt-sort { flex: 0 0 124px; font-size: .8rem; }
+    #ltPanel.stage .lt-panel-tools .lt-sort { flex: 0 0 148px; font-size: .8rem; }
     #ltPanel.stage .lt-chips { margin: 0 -14px; }
     .os-label { padding: 2px 7px 3px; }
   }
@@ -3742,6 +3742,8 @@
             <option value="recent">Newest first</option>
             <option value="az">A → Z</option>
             <option value="za">Z → A</option>
+            <option value="most_notes">Most notes</option>
+            <option value="fewest_notes">Fewest notes</option>
           </select>
           <button class="lt-btn add" type="button" id="ltAddBtn">＋ Add people</button>
           <button class="lt-btn ink" type="button" id="ltDialBtn">📞 Dial this tier</button>
@@ -4119,6 +4121,8 @@
         <option value="oldest">Last called — oldest first</option>
         <option value="most_calls">Times called — most first</option>
         <option value="fewest_calls">Times called — fewest first</option>
+        <option value="most_notes">Notes — most first</option>
+        <option value="fewest_notes">Notes — fewest first</option>
       </select>
       <span class="dialer-sort-msg" id="dialerSortMsg"></span>
     </div>
@@ -7990,7 +7994,7 @@ let ltSelected = 1;
 // Sort order for a tier's people (newest in the tier first, A → Z or Z → A),
 // remembered on this browser and used for every tier.
 let ltSort = 'recent';
-try { const v = localStorage.getItem('urtoLtSort'); if (v === 'az' || v === 'za') ltSort = v; } catch (e) {}
+try { const v = localStorage.getItem('urtoLtSort'); if (['az', 'za', 'most_notes', 'fewest_notes'].includes(v)) ltSort = v; } catch (e) {}
 const ltAdd = { selected: new Set(), filter: 'all', open: false };   // the "+ Add people" picker
 let ltShowAll = false;
 let ltOrbField = null;
@@ -8191,8 +8195,11 @@ function ltPanelClients() {
       (qDigits.length >= 3 && (c.phone || '').replace(/\D/g, '').includes(qDigits)));
   }
   const byName = (a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+  const notes = c => c.note_count || 0;
   if (ltSort === 'az') list.sort(byName);
   else if (ltSort === 'za') list.sort((a, b) => byName(b, a));
+  else if (ltSort === 'most_notes') list.sort((a, b) => notes(b) - notes(a) || byName(a, b));
+  else if (ltSort === 'fewest_notes') list.sort((a, b) => notes(a) - notes(b) || byName(a, b));
   else if (ltSelected === 5) list.sort(byName);
   else list.sort((a, b) => String(b.lead_tier_changed_at || '').localeCompare(String(a.lead_tier_changed_at || '')) || byName(a, b));
   return list;
@@ -8249,7 +8256,7 @@ function ltRenderPanel(flashId) {
     // (build order #253). Falls back to the floating HTML orbs below.
     if (window.UrtoCosmos && UrtoCosmos.orbStage) {
       ltOrbField = UrtoCosmos.orbStage(chipsEl, {
-        items: list.map(c => ({ id: c.id, label: c.name, initials: ltInitials(c.name), title: `${c.name}${c.phone ? ' · ' + c.phone : ''}` })),
+        items: list.map(c => ({ id: c.id, label: c.name, initials: ltInitials(c.name), title: `${c.name}${c.phone ? ' · ' + c.phone : ''} · ${noteCountLabel(c.note_count)}` })),
         colors: LT_HEX[t] || ['#a78bfa', '#e879f9', '#ffffff'],
         flashId,
         onOpen: (id, el) => ltOpenPop(id, el),
@@ -8308,7 +8315,7 @@ function ltOpenPop(id, anchorEl) {
     <div class="lt-pop-head"><span class="lt-av">${escapeHtml(ltInitials(c.name))}</span>
       <div style="min-width:0"><div class="lt-pop-name">${escapeHtml(c.name)}</div><div class="lt-pop-meta">${escapeHtml(c.phone || 'No phone on file')}</div></div></div>
     <div class="lt-pop-tier"><span class="lt-dot"></span>Tier ${t} · ${escapeHtml(ltTierInfo(t).name)}</div>
-    <div class="lt-pop-meta" style="margin:-4px 0 10px">${escapeHtml([since, called].filter(Boolean).join(' · '))}</div>
+    <div class="lt-pop-meta" style="margin:-4px 0 10px">${escapeHtml([since, called, noteCountLabel(c.note_count)].filter(Boolean).join(' · '))}</div>
     <div class="lt-pop-actions">
       <button type="button" data-act="open">👤 Open client card</button>
       <button type="button" data-act="up" style="${t > 1 ? ltVars(t - 1) : ''}" ${t === 1 ? 'disabled' : ''}>▲ ${t === 1 ? 'Already at the top' : `Move up to Tier ${t - 1} · ${escapeHtml(ltTierInfo(t - 1).name)}`}${t > 1 ? '<span class="lt-dot"></span>' : ''}</button>
@@ -9000,6 +9007,7 @@ async function deleteNoteAndRefresh(clientId, noteId, onDone) {
   try {
     const res = await fetch(`/api/crm/clients/${clientId}/notes/${noteId}`, { method: 'DELETE' });
     if (!res.ok) { alert('Could not delete the note. Try again.'); return; }
+    bumpNoteCount(clientId, -1);
     await onDone();
   } catch (err) {
     alert('Could not reach URTO\'s server to delete the note. Try again.');
@@ -10173,6 +10181,7 @@ async function postJsonPatiently(url, body, onWait, method) {
 // when that client no longer exists (deleted or merged away).
 async function saveClientNote(clientId, text, onWait) {
   const r = await postJsonPatiently(`/api/crm/clients/${clientId}/notes`, { text }, onWait);
+  if (r.ok) bumpNoteCount(clientId, 1);
   return { ok: r.ok, error: r.error, gone: r.status === 404 };
 }
 
@@ -13144,7 +13153,9 @@ function renderDialerListRows() {
     const row = document.createElement('div');
     row.className = 'dialer-list-row' + (i === dialerIndex ? ' current' : '');
     let last = '';
-    if (dialerSortIsByCount()) {
+    if (dialerSortIsByNotes()) {
+      last = `<span class="dl-last">${noteCountLabel(e.noteCount)}</span>`;
+    } else if (dialerSortIsByCount()) {
       const n = e.callCount || 0;
       last = `<span class="dl-last">${n === 0 ? 'Never called' : (n === 1 ? 'Called 1 time' : `Called ${n} times`)}</span>`;
     } else if (showLast) {
@@ -13167,7 +13178,7 @@ const dialerSortMsg = document.getElementById('dialerSortMsg');
 let dialerSortMode = 'loaded';
 try {
   const saved = localStorage.getItem('urtoDialerSort');
-  if (['loaded', 'recent', 'oldest', 'most_calls', 'fewest_calls'].includes(saved)) dialerSortMode = saved;
+  if (['loaded', 'recent', 'oldest', 'most_calls', 'fewest_calls', 'most_notes', 'fewest_notes'].includes(saved)) dialerSortMode = saved;
 } catch (e) { /* storage blocked: default order */ }
 dialerSortSelect.value = dialerSortMode;
 
@@ -13182,9 +13193,37 @@ function dialerPhoneKey(raw) {   // same as crm._normalize_phone_key
 function dialerSortIsByCount() {
   return dialerSortMode === 'most_calls' || dialerSortMode === 'fewest_calls';
 }
+// "Notes" sorts (build order #267): how many notes the person has in the CRM
+// (a lead not in the CRM has none). Ties go A-Z.
+function dialerSortIsByNotes() {
+  return dialerSortMode === 'most_notes' || dialerSortMode === 'fewest_notes';
+}
+function noteCountLabel(n) {
+  n = n || 0;
+  return n === 0 ? 'No notes' : (n === 1 ? '1 note' : `${n} notes`);
+}
+// A note saved or deleted anywhere keeps the counts the sorts use current,
+// without reloading the list.
+function bumpNoteCount(clientId, delta) {
+  const id = Number(clientId);
+  if (!id) return;
+  const c = allClients.find(x => Number(x.id) === id);
+  if (c) c.note_count = Math.max(0, (c.note_count || 0) + delta);
+  let touched = false;
+  for (const e of dialerList) {
+    if (Number(e.clientId) === id && typeof e.noteCount === 'number') { e.noteCount = Math.max(0, e.noteCount + delta); touched = true; }
+  }
+  if (touched && dialerSortIsByNotes()) renderDialerListRows();
+}
 
 function compareDialerEntries(a, b) {
   if (dialerSortMode === 'loaded') return (a._loadOrder ?? 0) - (b._loadOrder ?? 0);
+  if (dialerSortIsByNotes()) {
+    const na = a.noteCount || 0, nb = b.noteCount || 0;
+    if (na !== nb) return dialerSortMode === 'most_notes' ? nb - na : na - nb;
+    const byName = (a.name || '').localeCompare(b.name || '', 'en', { sensitivity: 'base' });
+    return byName || (a._loadOrder ?? 0) - (b._loadOrder ?? 0);
+  }
   if (dialerSortIsByCount()) {
     const na = a.callCount || 0, nb = b.callCount || 0;
     if (na !== nb) return dialerSortMode === 'most_calls' ? nb - na : na - nb;
@@ -13215,6 +13254,8 @@ async function applyDialerSort() {
         const nPhone = (map.count_by_phone || {})[dialerPhoneKey(e.phone)] || 0;
         const nClient = e.clientId ? ((map.count_by_client || {})[String(e.clientId)] || 0) : 0;
         e.callCount = Math.max(nPhone, nClient);
+        const notesClient = e.clientId ? ((map.notes_by_client || {})[String(e.clientId)] || 0) : 0;
+        e.noteCount = e.clientId ? notesClient : ((map.notes_by_phone || {})[dialerPhoneKey(e.phone)] || 0);
       }
       dialerSortMsg.textContent = '';
     } catch (err) {
