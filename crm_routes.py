@@ -256,6 +256,7 @@ def crm_create_contact_list():
             custom_unit=data.get("custom_unit"),
             description=data.get("description") or "",
             county=data.get("county") or "miami_dade",
+            is_community=bool(data.get("is_community")),
         )
     except (ValueError, TypeError):
         return jsonify({"error": "Invalid custom call schedule amount"}), 400
@@ -343,6 +344,7 @@ def crm_update_contact_list(list_id):
             custom_unit=data.get("custom_unit"),
             description=data.get("description") if "description" in data else None,
             county=data.get("county") if "county" in data else None,
+            is_community=bool(data.get("is_community")) if "is_community" in data else None,
         )
     except (ValueError, TypeError):
         return jsonify({"error": "Invalid custom call schedule amount"}), 400
@@ -453,6 +455,15 @@ def crm_set_list_boundary(list_id):
         contact_list = crm.set_contact_list_boundary(list_id, data.get("boundary"))
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
+    if not contact_list:
+        abort(404)
+    return jsonify(contact_list)
+
+
+@crm_bp.route("/api/crm/contact_lists/<int:list_id>/community", methods=["PUT"])
+def crm_set_list_community(list_id):
+    data = request.get_json(force=True) or {}
+    contact_list = crm.set_contact_list_community(list_id, bool(data.get("is_community")))
     if not contact_list:
         abort(404)
     return jsonify(contact_list)

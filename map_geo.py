@@ -171,11 +171,56 @@ def in_keys(lat: float, lng: float) -> bool:
     return lat_min <= lat <= lat_max and lng_min <= lng <= lng_max
 
 
-def plausible_for_address(address: str, lat: float, lng: float) -> bool:
-    """A hit is rejected when the address names a Keys town but the point is not in the Keys."""
+def plausible_for_address(address: str, lat: float, lng: float, grid: bool = True) -> bool:
+    """A hit is rejected when the address names a Keys town but the point is
+    not in the Keys, or (grid=True) when it's far from where the Miami-Dade
+    street grid puts it. The grid check is for the free geocoders only: a
+    county answer is a real parcel with the same house number, and Homestead
+    and Florida City have their own street grids (build order #268)."""
     if names_keys_town(address):
         return in_keys(lat, lng)
-    return grid_plausible(address, lat, lng)
+    return grid_plausible(address, lat, lng) if grid else True
+
+
+# Street words that end the street part of an address, and directions that
+# can follow them ("100 Ocean Dr E"). Anything else after them -- a note like
+# "expired" typed into the address box -- is dropped for the lookup.
+_STREET_SUFFIXES = {
+    "st", "street", "ave", "av", "avenue", "rd", "road", "dr", "drive", "ct", "court", "pl", "place",
+    "ter", "terr", "terrace", "ln", "lane", "blvd", "boulevard", "way", "cir", "circle", "hwy", "highway",
+    "pkwy", "parkway", "trl", "trail", "path", "cv", "cove", "row", "sq", "square", "loop", "run",
+    "plz", "plaza", "walk", "aly", "alley", "pass", "xing", "ests", "cswy", "causeway",
+}
+_DIRECTIONS = {"n", "s", "e", "w", "ne", "nw", "se", "sw", "north", "south", "east", "west"}
+_UNIT_NOTE_RE = re.compile(r"(#\s*|\b(?:apt|apartment|unit|ste|suite)\.?\s*#?\s*)([a-z0-9-]*\d[a-z0-9-]*)\b", re.I)
+
+
+def clean_street_notes(address: str) -> str:
+    """The address with any note written after the street dropped, keeping the
+    city/state/zip: "3301 NE 1st Ave # H2903 expired" -> "3301 NE 1st Ave #
+    H2903", "100 Main St E vacant, Miami" -> "100 Main St E, Miami". Only
+    words made of letters are dropped, so a unit like "H 1" is kept."""
+    parts = (address or "").split(",", 1)
+    street = parts[0].strip()
+    rest = ("," + parts[1]) if len(parts) > 1 else ""
+    m = _UNIT_NOTE_RE.search(street)
+    if m:
+        tail = street[m.end():].split()
+        if tail and all(re.fullmatch(r"[A-Za-z.'-]+", t) for t in tail):
+            street = street[:m.end()]
+    else:
+        toks = street.split()
+        last = max((i for i, t in enumerate(toks) if i > 0 and t.lower().strip(".") in _STREET_SUFFIXES), default=None)
+        if last is not None and last < len(toks) - 1:
+            tail = toks[last + 1:]
+            if all(re.fullmatch(r"[A-Za-z.'-]+", t) for t in tail):
+                keep = []
+                for t in tail:
+                    if t.lower().strip(".") not in _DIRECTIONS:
+                        break
+                    keep.append(t)
+                street = " ".join(toks[:last + 1] + keep)
+    return (street + rest).strip()
 
 
 # ---- Miami-Dade street-grid sanity check (build order #232) ----------------
@@ -196,6 +241,11 @@ _BROWARD_CITIES = ("fort lauderdale", "ft lauderdale", "hollywood", "pembroke pi
                    "dania", "tamarac", "margate", "coconut creek", "oakland park", "cooper city", "parkland",
                    "lauderdale lakes", "wilton manors", "coral springs", "broward")
 _MD_ZIP_RANGES = ((33010, 33018), (33030, 33039), (33054, 33056), (33101, 33199), (33233, 33299))
+# Homestead and Florida City number their own streets ("3793 SE 2nd St,
+# Homestead" is nowhere near SE 2nd St in Miami), so the county-wide grid
+# doesn't apply to them (build order #268).
+_OWN_GRID_CITIES = ("homestead", "florida city")
+_OWN_GRID_ZIPS = {33030, 33033, 33034, 33035, 33039}
 
 
 def _grid_expected(address: str):
@@ -212,6 +262,8 @@ def _grid_expected(address: str):
     if zips and not any(lo <= int(zips[-1]) <= hi for lo, hi in _MD_ZIP_RANGES):
         return None
     house, quad, num, suffix = int(m.group(1)), m.group(2).upper(), int(m.group(3)), m.group(4).lower()
+    if any(c in low[m.end():] for c in _OWN_GRID_CITIES) or (zips and int(zips[-1]) in _OWN_GRID_ZIPS and house < 10000):
+        return None
     if suffix in _EW_SUFFIXES:
         street, ave = num, house / 100.0
     else:
@@ -430,7 +482,7 @@ def county_locate(address: str):
     were used. (lat, lng, city, zip, source), None when the county records
     don't have the address (or don't cover it), and RuntimeError when the
     county's service can't be reached."""
-    text = anchor_to_market(address)
+    text = anchor_to_market(clean_street_notes(address))
     if not text or names_other_state(address):
         return None
     try:
@@ -515,12 +567,25 @@ def geocode_address(address: str):
     text = anchor_to_market(address)
     if not text:
         return None
-    hit = _geocode_text(text)
-    if hit:
-        return hit
-    bare = anchor_to_market(strip_unit(address))
-    if bare and bare != text:
-        return _geocode_text(bare)
+    # As written, then without a note typed after the street ("... #H2903
+    # expired"), then without the unit. A lookup that errors on one version
+    # doesn't stop the next one being tried; the error only counts when no
+    # version is found.
+    cleaned = clean_street_notes(address)
+    tried, errors = [], []
+    for alt in (text, anchor_to_market(cleaned), anchor_to_market(strip_unit(cleaned)), anchor_to_market(strip_unit(address))):
+        if not alt or alt in tried:
+            continue
+        tried.append(alt)
+        try:
+            hit = _geocode_text(alt)
+        except (RateLimited, RuntimeError) as e:
+            errors.append(e)
+            continue
+        if hit:
+            return hit
+    if errors:
+        raise errors[0]
     return None
 
 
@@ -547,7 +612,7 @@ def _geocode_text(text: str):
             continue
         if name != "county":
             answered = True     # a county "no match" alone never writes an address off
-        if hit and in_market(hit[0], hit[1]) and plausible_for_address(text, hit[0], hit[1]):
+        if hit and in_market(hit[0], hit[1]) and plausible_for_address(text, hit[0], hit[1], grid=(name != "county")):
             city, zip_code = (hit[2], hit[3]) if len(hit) >= 4 else ("", "")
             zip_code = str(zip_code or "")[:5]
             return (hit[0], hit[1], str(city or "").strip().title(), zip_code if zip_code.isdigit() else "",

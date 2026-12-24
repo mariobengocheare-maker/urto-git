@@ -2317,6 +2317,13 @@ def init_db():
     if "is_commercial" not in list_cols:
         conn.execute("ALTER TABLE contact_lists ADD COLUMN is_commercial INTEGER NOT NULL DEFAULT 0")
         conn.execute("ALTER TABLE contact_lists ADD COLUMN asset_class TEXT")
+    if "is_community" not in list_cols:
+        # A Contact List is only a community on the Map once Mario says so
+        # (build order #268). Lists he already outlined or marked commercial
+        # were communities on purpose, so they stay ones.
+        conn.execute("ALTER TABLE contact_lists ADD COLUMN is_community INTEGER NOT NULL DEFAULT 0")
+        conn.execute("UPDATE contact_lists SET is_community = 1 "
+                     "WHERE (boundary IS NOT NULL AND boundary != '') OR is_commercial = 1")
     # One row per leasable space in a commercial asset (e.g. one unit of a
     # retail plaza). Whether it's available is DERIVED (no tenant, or the
     # lease has already ended) rather than stored, so a lease expiring
@@ -2895,6 +2902,14 @@ def init_db():
         for table in ("clients", "transactions", "commission_entries"):
             conn.execute(f"UPDATE {table} SET geo_address = NULL WHERE geo_status = 'failed'")
         conn.execute("INSERT INTO app_settings (key, value) VALUES ('geo_failed_retry_v3', '1')")
+    # One-time (build order #268): county answers no longer have to pass the
+    # Miami street-grid check (Homestead has its own grid, so every Homestead
+    # address was being thrown out), and notes typed after an address are
+    # ignored -- every address that failed is looked up again.
+    if not conn.execute("SELECT 1 FROM app_settings WHERE key = 'geo_failed_retry_v4'").fetchone():
+        for table in ("clients", "transactions", "commission_entries"):
+            conn.execute(f"UPDATE {table} SET geo_address = NULL WHERE geo_status = 'failed'")
+        conn.execute("INSERT INTO app_settings (key, value) VALUES ('geo_failed_retry_v4', '1')")
     conn.commit()
     _seed_document_types(conn)
     conn.close()
@@ -4033,14 +4048,16 @@ def _clean_county(value) -> str:
     return v if v in COUNTIES else "miami_dade"
 
 
-def create_contact_list(name, frequency_key, custom_amount, custom_unit, description="", county="miami_dade") -> dict:
+def create_contact_list(name, frequency_key, custom_amount, custom_unit, description="", county="miami_dade",
+                        is_community=False) -> dict:
     label, interval_days = resolve_interval_days(frequency_key, custom_amount, custom_unit)
     next_call_date = (_today() + timedelta(days=interval_days)).isoformat() if interval_days else None
     conn = get_conn()
     cur = conn.execute(
-        "INSERT INTO contact_lists (name, frequency_label, interval_days, next_call_date, created_at, description, county) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (name, label, interval_days, next_call_date, _today().isoformat(), (description or "").strip(), _clean_county(county)),
+        "INSERT INTO contact_lists (name, frequency_label, interval_days, next_call_date, created_at, description, county, is_community) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (name, label, interval_days, next_call_date, _today().isoformat(), (description or "").strip(), _clean_county(county),
+         1 if is_community else 0),
     )
     conn.commit()
     list_id = cur.lastrowid
@@ -4108,7 +4125,8 @@ def export_contact_list_members(list_id) -> dict:
     }
 
 
-def update_contact_list(list_id, name, frequency_key, custom_amount, custom_unit, description=None, county=None) -> dict:
+def update_contact_list(list_id, name, frequency_key, custom_amount, custom_unit, description=None, county=None,
+                        is_community=None) -> dict:
     """description=None leaves the list's description as it is (the Dialer's
     schedule editor saves without it); "" clears it."""
     label, interval_days = resolve_interval_days(frequency_key, custom_amount, custom_unit)
@@ -4128,9 +4146,13 @@ def update_contact_list(list_id, name, frequency_key, custom_amount, custom_unit
     # county=None keeps what the list already has (the Dialer's schedule editor saves without it).
     county = _clean_county(county) if county is not None else _clean_county(
         existing["county"] if "county" in existing.keys() else None)
+    # is_community=None keeps what the list already has.
+    community = (1 if is_community else 0) if is_community is not None else (
+        existing["is_community"] if "is_community" in existing.keys() else 0)
     conn.execute(
-        "UPDATE contact_lists SET name=?, frequency_label=?, interval_days=?, next_call_date=?, description=?, county=? WHERE id=?",
-        (name, label, interval_days, next_call_date, (description or "").strip(), county, list_id),
+        "UPDATE contact_lists SET name=?, frequency_label=?, interval_days=?, next_call_date=?, description=?, county=?, "
+        "is_community=? WHERE id=?",
+        (name, label, interval_days, next_call_date, (description or "").strip(), county, community, list_id),
     )
     conn.commit()
     conn.close()
@@ -8311,8 +8333,10 @@ def _map_closings(conn) -> tuple:
 
 def get_map_data() -> dict:
     """Everything the map draws in one request: located clients (colored by
-    follow-up status), closed deals, every Contact List (with its traced
-    outline, if any), and what still needs placing."""
+    follow-up status), closed deals, the communities (Contact Lists Mario
+    made into one, with their traced outlines), and what still needs placing.
+    other_lists = the Contact Lists that aren't communities, for the "Make a
+    community" picker (build order #268)."""
     clients = list_clients()  # also self-heals stale schedules, like everywhere else
     conn = get_conn()
     list_rows = [dict(r) for r in conn.execute("SELECT * FROM contact_lists ORDER BY name COLLATE NOCASE").fetchall()]
@@ -8328,8 +8352,12 @@ def get_map_data() -> dict:
     closings, closings_unplaced = _map_closings(conn)
     conn.close()
 
-    lists = []
+    lists, other_lists = [], []
     for l in list_rows:
+        if not l.get("is_community"):
+            other_lists.append({"id": l["id"], "name": l["name"], "member_count": member_counts.get(l["id"], 0),
+                                "has_boundary": bool(_parse_boundary(l.get("boundary")))})
+            continue
         lists.append({
             "id": l["id"], "name": l["name"],
             "boundary": _parse_boundary(l.get("boundary")),
@@ -8341,11 +8369,12 @@ def get_map_data() -> dict:
             "unit_count": unit_counts.get(l["id"], 0),
         })
     polys = [(l["id"], l["boundary"]) for l in lists if l["boundary"]]
+    community_ids = {l["id"] for l in lists}
 
     located, unplaced = [], []
     for c in clients:
         if c.get("lat") is not None and c.get("lng") is not None:
-            list_ids = set(memberships.get(c["id"], set()))
+            list_ids = set(memberships.get(c["id"], set())) & community_ids
             for lid, poly in polys:
                 if _point_in_polygon(c["lat"], c["lng"], poly):
                     list_ids.add(lid)
@@ -8361,7 +8390,7 @@ def get_map_data() -> dict:
             unplaced.append({"kind": "client", "id": c["id"], "name": c["name"], "address": c["address"]})
     return {
         "clients": located, "closings": closings,
-        "unplaced": unplaced + closings_unplaced, "lists": lists,
+        "unplaced": unplaced + closings_unplaced, "lists": lists, "other_lists": other_lists,
         "pending_geocode": pending, "geocoder": map_geo.provider_name(),
         "asset_classes": ASSET_CLASSES,
     }
@@ -8388,6 +8417,20 @@ def set_contact_list_boundary(list_id, boundary) -> dict:
     if not cur.rowcount:
         return None
     on_data_changed("contact list boundary updated")
+    return get_contact_list(list_id)
+
+
+def set_contact_list_community(list_id, is_community) -> dict:
+    """Makes a Contact List a community on the Map, or takes it off (build
+    order #268). Taking it off keeps its outline and lease units, so making
+    it a community again brings them back."""
+    conn = get_conn()
+    cur = conn.execute("UPDATE contact_lists SET is_community = ? WHERE id = ?", (1 if is_community else 0, list_id))
+    conn.commit()
+    conn.close()
+    if not cur.rowcount:
+        return None
+    on_data_changed("community added" if is_community else "community removed")
     return get_contact_list(list_id)
 
 
@@ -8608,7 +8651,7 @@ def get_map_community(list_id) -> dict:
         "id": lst["id"], "name": lst["name"],
         "frequency_label": lst["frequency_label"], "interval_days": lst["interval_days"],
         "next_call_date": lst["next_call_date"], "call_status": lst["call_status"],
-        "boundary": boundary,
+        "boundary": boundary, "is_community": bool(lst.get("is_community")),
         "is_commercial": bool(lst.get("is_commercial")), "asset_class": lst.get("asset_class"),
         "clients": sorted(clients.values(), key=lambda c: c["name"].lower()),
         "member_count": len(member_ids),

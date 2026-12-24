@@ -2274,6 +2274,16 @@
   .map-row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(40,40,50,.6); font-size: .88rem; }
   .map-row:last-child { border-bottom: none; }
   .map-row.clickable { cursor: pointer; }
+  /* Communities card (build order #268) */
+  .map-comm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .map-comm-head h2 { margin: 0; }
+  .map-add-comm { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin: 4px 0 12px; }
+  .map-add-comm label { display: block; font-size: .85rem; margin-bottom: 6px; }
+  .map-add-comm select, .map-add-comm input { width: 100%; }
+  .map-add-comm-or { font-size: .78rem; color: var(--text-secondary); text-align: center; margin: 8px 0; text-transform: uppercase; letter-spacing: .08em; }
+  .map-add-comm-note { font-size: .78rem; margin-top: 6px; }
+  .map-uncomm { padding-left: 10px !important; padding-right: 10px !important; }
+  .cl-comm-tag { display: inline-block; margin-left: 8px; font-size: .72rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); vertical-align: middle; }
   .map-row.clickable:hover { background: rgb(var(--acc-rgb) / .06); }
   .map-row .dim, .map-panel .dim { color: var(--text-secondary); }
   .map-chip { display: inline-block; font-size: .75rem; padding: 2px 8px; border-radius: 999px; background: rgba(79,209,232,.14); color: #7fe0f0; margin: 2px 4px 2px 0; cursor: pointer; }
@@ -4325,8 +4335,23 @@
 
   <div class="map-below">
     <div class="card">
-      <h2>Communities</h2>
-      <div class="sub" style="margin-bottom:8px">Your Contact Lists. Trace a list's outline once and anything inside it counts as part of that community.</div>
+      <div class="map-comm-head">
+        <h2>Communities</h2>
+        <button type="button" class="ghost small" id="mapAddCommunityBtn">＋ Make a community</button>
+      </div>
+      <div class="sub" style="margin-bottom:8px">Only the places you make a community show here. Trace one's outline once and anyone inside it counts as part of it.</div>
+      <div class="map-add-comm" id="mapAddCommunityBox" style="display:none">
+        <label for="mapAddCommunitySelect">Turn one of your Contact Lists into a community</label>
+        <select id="mapAddCommunitySelect"></select>
+        <div class="map-add-comm-or">or start a new one</div>
+        <input type="text" id="mapAddCommunityName" placeholder="New community name, e.g. Port Antigua" maxlength="120">
+        <div class="dim map-add-comm-note">A new one is also saved under Contact Lists, so you can add people and a call schedule to it.</div>
+        <div class="row" style="gap:8px; margin-top:10px">
+          <button type="button" class="small" id="mapAddCommunitySaveBtn">Make it a community</button>
+          <button type="button" class="ghost small" id="mapAddCommunityCancelBtn">Cancel</button>
+        </div>
+        <div class="error-box" id="mapAddCommunityMsg" style="display:none; margin-top:8px"></div>
+      </div>
       <div id="mapCommunityList"></div>
     </div>
     <div class="card" id="mapUnplacedCard" style="display:none">
@@ -5353,6 +5378,11 @@
           <option value="miami_dade">Miami-Dade</option>
           <option value="monroe">Monroe County (Florida Keys)</option>
         </select>
+      </div>
+      <div class="form-group">
+        <label style="display:flex; align-items:center; gap:8px; font-weight:400; cursor:pointer">
+          <input type="checkbox" id="clCommunity" style="width:auto"> <span>📍 This is a community — show it on the Map</span>
+        </label>
       </div>
       <div class="form-group">
         <label for="clFrequency">Call this whole list every</label>
@@ -10425,6 +10455,7 @@ const clCustomAmount = document.getElementById('clCustomAmount');
 const clCustomUnit = document.getElementById('clCustomUnit');
 const clDescription = document.getElementById('clDescription');
 const clCounty = document.getElementById('clCounty');
+const clCommunity = document.getElementById('clCommunity');
 
 const clMembersOverlay = document.getElementById('clMembersOverlay');
 const clMembersTitle = document.getElementById('clMembersTitle');
@@ -10456,7 +10487,7 @@ async function loadContactLists() {
     const pillClass = l.call_status || '';
     div.innerHTML = `
       <div>
-        <div class="title">${escapeHtml(l.name)}</div>
+        <div class="title">${escapeHtml(l.name)}${l.is_community ? '<span class="cl-comm-tag" title="Shown on the Map as a community">📍 Community</span>' : ''}</div>
         <div class="meta">${l.member_count} contact${l.member_count === 1 ? '' : 's'} · ${escapeHtml(listCallLabel(l))}</div>
         ${l.description ? `<div class="cl-desc-text">${escapeHtml(l.description)}</div>` : ''}
         ${(l.member_preview || []).length ? `<div class="cl-orbit" data-cl-orbit>${l.member_preview.slice(0, 7).map((n, i) =>
@@ -10499,6 +10530,7 @@ function resetClForm() {
   clFormId.value = '';
   clFrequency.value = '2_weeks';
   clCounty.value = 'miami_dade';
+  clCommunity.checked = false;
   clCustomRow.style.display = 'none';
   clFormError.style.display = 'none';
 }
@@ -10532,6 +10564,7 @@ async function openEditContactList(listId) {
   clName.value = l.name;
   clDescription.value = l.description || '';
   clCounty.value = l.county || 'miami_dade';
+  clCommunity.checked = !!l.is_community;
   clFormOverlay.classList.add('show');
 }
 
@@ -10542,6 +10575,7 @@ clForm.addEventListener('submit', async (e) => {
     name: clName.value,
     description: clDescription.value,
     county: clCounty.value,
+    is_community: clCommunity.checked,
     frequency_key: clFrequency.value,
     custom_amount: clCustomAmount.value,
     custom_unit: clCustomUnit.value,
@@ -15181,7 +15215,9 @@ function renderCommunityPanel(d) {
       <button type="button" class="ghost small" id="mapDrawOutlineBtn">${d.boundary ? '✏️ Redraw outline' : '✏️ Draw outline'}</button>
       ${d.boundary ? '<button type="button" class="ghost small" id="mapRemoveOutlineBtn">Remove outline</button>' : ''}
       <button type="button" class="ghost small" id="mapManageMembersBtn">👥 Members</button>
+      <button type="button" class="ghost small" id="mapUncommunityBtn">✕ Not a community</button>
     </div>`;
+  document.getElementById('mapUncommunityBtn').addEventListener('click', () => removeMapCommunity(d.id));
 
   mapPanelBody.querySelectorAll('[data-client-id]').forEach(el => {
     el.addEventListener('click', () => openClientDetail(Number(el.dataset.clientId)));
@@ -15230,7 +15266,7 @@ function renderCommunityPanel(d) {
 function renderMapCommunityList() {
   const el = document.getElementById('mapCommunityList');
   if (!mapData.lists.length) {
-    el.innerHTML = '<div class="dim">No Contact Lists yet — create one under URTO CRM → Contact Lists.</div>';
+    el.innerHTML = '<div class="dim">No communities yet. Click ＋ Make a community to turn a place you work into one.</div>';
     return;
   }
   el.innerHTML = mapData.lists.map(l => `
@@ -15242,18 +15278,104 @@ function renderMapCommunityList() {
       <div style="display:flex; gap:6px; align-items:center; flex-shrink:0">
         <button type="button" class="ghost small" data-act="show" data-id="${l.id}">Show</button>
         <button type="button" class="ghost small" data-act="draw" data-id="${l.id}">${l.boundary ? 'Redraw' : 'Draw outline'}</button>
+        <button type="button" class="ghost small map-uncomm" data-act="remove" data-id="${l.id}" title="Not a community — take it off the Map" aria-label="Not a community">✕</button>
       </div>
     </div>`).join('');
   el.querySelectorAll('button[data-act]').forEach(btn => {
     btn.addEventListener('click', () => {
       const id = Number(btn.dataset.id);
       if (btn.dataset.act === 'draw') return startMapDraw(id);
+      if (btn.dataset.act === 'remove') return removeMapCommunity(id);
       const l = mapData.lists.find(x => x.id === id);
       if (l && l.boundary) urtoMap.fitBounds(L.polygon(l.boundary).getBounds(), { padding: [40, 40], maxZoom: 17 });
       openCommunityPanel(id);
     });
   });
 }
+
+// ---- Making a place a community (build order #268) ----
+// A Contact List is only a community on the Map once Mario makes it one.
+async function setMapCommunity(listId, on) {
+  const res = await fetch(`/api/crm/contact_lists/${listId}/community`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_community: on }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+async function removeMapCommunity(listId) {
+  const l = mapData && mapData.lists.find(x => x.id === listId);
+  const name = l ? l.name : 'this community';
+  if (!confirm(`Take "${name}" off the Map's communities?\n\nThe Contact List and its people stay as they are. If it has an outline, it's kept for if you make it a community again.`)) return;
+  try {
+    await setMapCommunity(listId, false);
+  } catch (e) {
+    alert("Couldn't change it — " + e.message);
+    return;
+  }
+  if (mapPanelListId === listId) hideMapPanel();
+  await loadMapData();
+}
+
+const mapAddCommunityBox = document.getElementById('mapAddCommunityBox');
+const mapAddCommunitySelect = document.getElementById('mapAddCommunitySelect');
+const mapAddCommunityName = document.getElementById('mapAddCommunityName');
+const mapAddCommunityMsg = document.getElementById('mapAddCommunityMsg');
+const mapAddCommunitySaveBtn = document.getElementById('mapAddCommunitySaveBtn');
+
+function openMapAddCommunity() {
+  const others = (mapData && mapData.other_lists) || [];
+  mapAddCommunitySelect.innerHTML = `<option value="">${others.length ? 'Choose a Contact List…' : 'No other Contact Lists'}</option>`
+    + others.map(l => `<option value="${l.id}">${escapeHtml(l.name)} (${l.member_count} member${l.member_count === 1 ? '' : 's'})</option>`).join('');
+  mapAddCommunitySelect.disabled = !others.length;
+  mapAddCommunityName.value = '';
+  mapAddCommunityMsg.style.display = 'none';
+  mapAddCommunityBox.style.display = 'block';
+  (others.length ? mapAddCommunitySelect : mapAddCommunityName).focus();
+}
+
+document.getElementById('mapAddCommunityBtn').addEventListener('click', () => {
+  if (mapAddCommunityBox.style.display === 'block') { mapAddCommunityBox.style.display = 'none'; return; }
+  openMapAddCommunity();
+});
+document.getElementById('mapAddCommunityCancelBtn').addEventListener('click', () => { mapAddCommunityBox.style.display = 'none'; });
+mapAddCommunitySelect.addEventListener('change', () => { if (mapAddCommunitySelect.value) mapAddCommunityName.value = ''; });
+mapAddCommunityName.addEventListener('input', () => { if (mapAddCommunityName.value.trim()) mapAddCommunitySelect.value = ''; });
+mapAddCommunityName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); mapAddCommunitySaveBtn.click(); } });
+
+mapAddCommunitySaveBtn.addEventListener('click', async () => {
+  const pickId = Number(mapAddCommunitySelect.value) || null;
+  const newName = mapAddCommunityName.value.trim();
+  const fail = (msg) => { mapAddCommunityMsg.textContent = msg; mapAddCommunityMsg.style.display = 'block'; };
+  if (!pickId && !newName) return fail('Pick a Contact List, or type a name for a new community.');
+  mapAddCommunityMsg.style.display = 'none';
+  mapAddCommunitySaveBtn.disabled = true;
+  let listId = pickId;
+  try {
+    if (pickId) {
+      await setMapCommunity(pickId, true);
+    } else {
+      const r = await postJsonPatiently('/api/crm/contact_lists', { name: newName, frequency_key: 'none', is_community: true });
+      if (!r.ok) throw new Error(r.error || 'Could not save it.');
+      listId = r.data.id;
+    }
+  } catch (e) {
+    fail("Couldn't make it a community — " + e.message);
+    return;
+  } finally {
+    mapAddCommunitySaveBtn.disabled = false;
+  }
+  mapAddCommunityBox.style.display = 'none';
+  await loadMapData();
+  const l = mapData && mapData.lists.find(x => x.id === listId);
+  if (l && l.boundary) {
+    urtoMap.fitBounds(L.polygon(l.boundary).getBounds(), { padding: [40, 40], maxZoom: 17 });
+    openCommunityPanel(listId);
+  } else if (l) {
+    startMapDraw(listId);   // the next step: trace where it is
+  }
+});
 
 function renderMapUnplaced() {
   const card = document.getElementById('mapUnplacedCard');
